@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b1120">
+<script>
+// ================== MODO CLARO / OSCURO (compartido por todas las apps) ==================
+// Va en el <head>: pone data-theme en <html> antes de dibujar la página (sin parpadeo).
+// Por defecto: oscuro (como siempre). Cada persona elige con el botón ☀️/🌙; la elección se guarda y vale para todas las apps del sitio.
+(function () {
+    var KEY = 'furly_theme';
+    function saved() { try { var v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : null; } catch (e) { return null; } }
+    var cur = saved() || 'dark', buttons = [];
+    function apply(t) {
+        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#f4f6fb' : '#0b1120');
+        buttons.forEach(paint);
+    }
+    function paint(b) { var light = cur === 'light'; b.textContent = light ? '🌙' : '☀️'; b.setAttribute('aria-label', light ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'); b.title = b.getAttribute('aria-label'); }
+    function changed() { try { document.dispatchEvent(new CustomEvent('themechange', { detail: cur })); } catch (e) {} }
+    apply(cur);
+    window.furlyTheme = {
+        get: function () { return cur; },
+        set: function (t) { if (t !== 'light' && t !== 'dark') return; cur = t; try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); changed(); },
+        toggle: function () { this.set(cur === 'light' ? 'dark' : 'light'); },
+        // Crea el botón ☀️/🌙 y lo pone antes de "ref" dentro de "parent" (o al final si no hay ref)
+        mount: function (parent, ref, cls) {
+            if (!parent) return null;
+            var b = document.createElement('button'); b.type = 'button'; b.className = cls || 'btn icon theme-btn';
+            b.addEventListener('click', function () { window.furlyTheme.toggle(); });
+            buttons.push(b); paint(b); parent.insertBefore(b, ref || null); return b;
+        }
+    };
+    // si lo cambia en otra pestaña de la misma web, se actualiza acá también
+    window.addEventListener('storage', function (e) { if (e.key === KEY && (e.newValue === 'light' || e.newValue === 'dark') && e.newValue !== cur) { cur = e.newValue; apply(cur); changed(); } });
+})();
+
+</script>
+<title>Metrónomo</title>
+<meta name="description" content="Metrónomo con ritmos argentinos y populares, métricas, editor de patrones y lista de temas con su tempo.">
+<style>
+:root {
+    --bg: #0b1120; --bg2: #111a2e; --bg3: #1a2540; --line: #24314f; --line2: #334366;
+    --text: #e8edf7; --muted: #8a97b3; --dim: #5c6a88;
+    --accent: #3b82f6; --ok: #16a34a; --chord: #fbbf24; --stop: #dc2626;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+input:not([type=range]):not([type=file]):not([type=checkbox]), select { font-size: 16px; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; min-height: 46px; width: 100%; color-scheme: dark; }
+select option { background: var(--bg2); }
+.app { max-width: 760px; margin: 0 auto; padding: 12px 14px 30px; }
+.hidden { display: none !important; }
+.btn { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg3); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger-txt); }
+.btn.icon { width: 44px; padding: 0; font-size: 18px; }
+.btn.ghost { background: transparent; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 12px; }
+.head h1 { font-size: 26px; margin: 0; letter-spacing: -.02em; }
+.card { background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+.sec-t { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 0 0 8px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+/* Tempo */
+.now-song { text-align: center; font-size: 13px; color: var(--chord); font-weight: 800; min-height: 18px; }
+.tempo-row { display: grid; grid-template-columns: 64px 1fr 64px; align-items: center; gap: 8px; }
+.tempo-row .btn { height: 64px; font-size: 28px; }
+.bpm { text-align: center; }
+.bpm b { font-size: 64px; font-weight: 900; letter-spacing: -.04em; line-height: 1; display: block; font-variant-numeric: tabular-nums; }
+.bpm span { font-size: 13px; color: var(--muted); font-weight: 700; }
+input[type=range] { width: 100%; margin: 14px 0 6px; accent-color: var(--accent); height: 28px; }
+.tempo-name { text-align: center; font-size: 12px; color: var(--dim); }
+.play-row { display: grid; grid-template-columns: 1fr 2fr 1fr; gap: 8px; margin-top: 12px; }
+.play { min-height: 64px; font-size: 22px; border-radius: 14px; }
+.play.on { background: var(--stop); border-color: var(--stop); }
+
+/* Pulsos */
+.beats { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 14px 0 4px; min-height: 30px; }
+.beat { width: 26px; height: 26px; border-radius: 50%; background: var(--bg3); border: 2px solid var(--line2); transition: transform .05s; }
+.beat.acc { border-color: var(--chord); }
+.beat.lit { background: var(--accent); border-color: var(--accent); transform: scale(1.15); }
+.beat.acc.lit { background: var(--chord); border-color: var(--chord); }
+.steps { display: flex; justify-content: center; gap: 4px; min-height: 8px; flex-wrap: wrap; }
+.step { width: 10px; height: 6px; border-radius: 3px; background: var(--line); }
+.step.lit { background: var(--muted); }
+
+/* Selectores */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 42px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line2); background: var(--bg); font-weight: 800; font-size: 14px; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip small { font-weight: 600; opacity: .75; margin-left: 4px; }
+.cat-t { width: 100%; font-size: 11px; font-weight: 800; color: var(--dim); text-transform: uppercase; letter-spacing: .06em; margin: 8px 0 0; }
+.pat-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.pat-actions .btn { min-height: 36px; padding: 0 10px; font-size: 13px; }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.rhythm-desc { font-size: 13px; color: var(--muted); margin: 10px 0 0; line-height: 1.45; }
+.vol { display: flex; align-items: center; gap: 10px; margin-top: 6px; }
+.vol input { margin: 0; }
+
+/* Editor de patrón */
+.grid { margin-top: 10px; }
+.blk { display: grid; gap: 4px; margin-bottom: 8px; }
+.blk-t { font-size: 11px; font-weight: 800; color: var(--dim); margin: 8px 0 4px; }
+.grid .lbl { font-size: 12px; font-weight: 800; color: var(--muted); display: flex; align-items: center; white-space: nowrap; padding-right: 4px; }
+.cell { min-width: 28px; height: 40px; border-radius: 8px; border: 1px solid var(--line2); background: var(--bg); }
+.cell.beat1 { border-color: var(--muted); }
+.cell.on { background: var(--chord); border-color: var(--chord); }
+.cell.lit { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Temas */
+.song-list { list-style: none; padding: 0; margin: 0 0 10px; display: flex; flex-direction: column; gap: 6px; }
+.song-item { display: flex; align-items: stretch; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.song-item.cur { border-color: var(--chord); }
+.song-open { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 10px 12px; }
+.song-open b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.song-open span { font-size: 13px; color: var(--muted); }
+.song-move { width: 42px; border: 0; border-left: 1px solid var(--line); background: none; color: var(--muted); }
+.song-move:disabled { opacity: .25; }
+.foot { margin-top: 24px; text-align: center; font-size: 13px; color: var(--dim); }
+.foot a { color: var(--chord); }
+
+/* Ventanas */
+.modal-bg { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { background: var(--bg2); border: 1px solid var(--line2); border-radius: 16px; width: 100%; max-width: 440px; padding: 18px; max-height: 90vh; overflow-y: auto; }
+.modal h3 { margin: 0 0 10px; font-size: 21px; }
+.modal p { color: var(--text2); font-size: 15px; line-height: 1.55; margin: 0 0 10px; }
+.dots { display: flex; gap: 6px; } .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line2); } .dots span.on { background: var(--accent); }
+.tut-icon { font-size: 38px; margin: 10px 0 4px; }
+.slot { display: grid; grid-template-columns: 1fr auto auto; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.slot b { font-size: 14px; } .slot small { display: block; color: var(--muted); }
+.toast { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: var(--ok); color: #fff; font-weight: 800; padding: 9px 16px; border-radius: 99px; z-index: 95; opacity: 0; transition: opacity .25s; pointer-events: none; font-size: 14px; max-width: 90vw; text-align: center; }
+/* ---- Modo claro (las variables oscuras de arriba se redefinen) ---- */
+:root { --text2: #cbd5e1; --badtxt: #fca5a5; --card-grad: linear-gradient(180deg, #17223b, #111a2e); --hoverline: #46598a; --shadow: rgba(0,0,0,.5); }
+:root[data-theme="light"] {
+    --bg: #f4f6fb; --bg2: #ffffff; --bg3: #eef2f8; --line: #e2e8f0; --line2: #cbd5e1;
+    --text: #0f172a; --text2: #334155; --muted: #5b6780; --dim: #7c879c;
+    --accent: #2563eb; --ok: #16a34a; --ok2: #15803d; --chord: #b45309; --warn: #c2410c;
+    --badtxt: #b91c1c; --card-grad: linear-gradient(180deg, #ffffff, #f3f6fb); --hoverline: #94a3b8; --shadow: rgba(15,23,42,.18);
+}
+.theme-btn { font-size: 18px; }
+.head-actions { display: flex; gap: 8px; align-items: center; }
+:root { --danger-bg: #3a0d16; --danger-line: #7f1d2d; --danger-txt: #fecdd3; }
+:root[data-theme="light"] { --danger-bg: #fee2e2; --danger-line: #fca5a5; --danger-txt: #991b1b; }
+</style>
+</head>
+<body>
+<div class="app">
+    <div class="head">
+        <h1>Metrónomo</h1>
+        <div class="head-actions" id="headActions"><button class="btn icon" id="helpBtn" aria-label="Cómo se usa">?</button></div>
+    </div>
+
+    <!-- Tempo y reproducción -->
+    <div class="card">
+        <div class="now-song" id="nowSong"></div>
+        <div class="tempo-row">
+            <button class="btn" id="bpmDown" aria-label="Bajar tempo">−</button>
+            <div class="bpm"><b id="bpmVal">100</b><span id="bpmUnit">BPM</span></div>
+            <button class="btn" id="bpmUp" aria-label="Subir tempo">+</button>
+        </div>
+        <input type="range" id="bpmSlider" min="30" max="250" value="100" aria-label="Tempo">
+        <div class="tempo-name" id="tempoName"></div>
+        <div class="beats" id="beats" aria-hidden="true"></div>
+        <div class="steps" id="steps" aria-hidden="true"></div>
+        <div class="play-row">
+            <button class="btn" id="tapBtn">TAP</button>
+            <button class="btn primary play" id="playBtn">▶ Tocar</button>
+            <button class="btn" id="soundBtn" aria-label="Sonidos">🔊</button>
+        </div>
+        <div class="vol"><span aria-hidden="true">🔈</span><input type="range" id="vol" min="0" max="100" value="80" aria-label="Volumen"><span aria-hidden="true">🔊</span></div>
+    </div>
+
+    <!-- Ritmo y métrica -->
+    <div class="card">
+        <div class="sec-t">Ritmo</div>
+        <div class="chips" id="rhythms"></div>
+        <button class="btn" id="newRhythm" style="width:100%;margin-top:10px;">＋ Crear ritmo</button>
+        <p class="rhythm-desc" id="rhythmDesc"></p>
+        <div id="clickOpts">
+            <div class="row2" style="margin-top:12px;">
+                <div class="field"><label for="sigSel">Métrica</label><select id="sigSel"></select></div>
+                <div class="field" id="subField"><label for="subSel">Subdivisión</label><select id="subSel"></select></div>
+            </div>
+            <div class="field hidden" id="groupField" style="margin-top:10px;"><label for="groupSel">Agrupación del 7/8</label><select id="groupSel"></select></div>
+            <label style="display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:700;font-size:14px;"><input type="checkbox" id="accChk" checked style="width:22px;height:22px;accent-color:var(--accent);"> Acentuar el primer tiempo</label>
+        </div>
+        <div id="patternBox" class="hidden">
+            <div class="sec-t" style="margin-top:14px;">Patrón
+                <span class="pat-actions"><button class="btn small" id="patDuplicate">Duplicar</button><button class="btn small" id="patRestore">Restaurar</button><button class="btn small" id="patRename">Renombrar</button><button class="btn small danger" id="patDelete">Borrar</button></span></div>
+            <p class="muted small" style="margin:0;">Tocá los casilleros para poner o sacar golpes. Se guarda solo.</p>
+            <div class="grid" id="patGrid"></div>
+            <div class="chips hidden" id="patInstr" style="margin-top:12px;"></div>
+        </div>
+    </div>
+
+    <!-- Temas -->
+    <div class="card">
+        <div class="sec-t">Mis temas <span id="songNav" class="hidden"><button class="btn small" id="prevSong" aria-label="Tema anterior">◀</button> <button class="btn small" id="nextSong" aria-label="Tema siguiente">▶</button></span></div>
+        <p class="muted small" style="margin:0 0 10px;">Guardá el tempo, la métrica y el ritmo de cada tema. Tocás el nombre y queda listo.</p>
+        <ul class="song-list" id="songList"></ul>
+        <button class="btn primary" id="addSong" style="width:100%;">＋ Guardar lo actual como tema</button>
+    </div>
+
+    <p class="foot">Parte de las herramientas de <a href="https://glfurlani-web.web.app/" target="_blank" rel="noopener">Germán Furlani</a>.<br><br>
+        ¿Te sirve? <a href="https://cafecito.app/glfurlani" target="_blank" rel="noopener">☕ Invitame un cafecito</a></p>
+</div>
+<div id="modalRoot"></div>
+<div class="toast" id="toast"></div>
+<script>
+if (window.furlyTheme) furlyTheme.mount(document.getElementById('headActions'), document.getElementById('helpBtn'));
+</script>
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+let warned = false;
+function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { if (!warned) { warned = true; alert('⚠️ No se pudo guardar: el almacenamiento del navegador está lleno o bloqueado.'); } return false; } }
+function toast(m) { const t = $('toast'); t.textContent = m; t.style.opacity = '1'; clearTimeout(toast.t); toast.t = setTimeout(() => t.style.opacity = '0', 1500); }
+const clampBpm = v => { const n = parseInt(v, 10); return isFinite(n) ? Math.min(250, Math.max(30, n)) : 100; };
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// ================== MÉTRICAS ==================
+// steps = casilleros por compás; stepDiv = en cuántos se divide el pulso del BPM; pulses = dónde cae cada pulso
+const SIGS = ['2/4', '3/4', '4/4', '5/4', '6/8', '7/8', '9/8', '12/8'];
+const GROUPS = { '2+2+3': [0, 2, 4], '3+2+2': [0, 3, 5], '2+3+2': [0, 2, 5] };
+const SUBS = [[1, 'Sin subdivisión'], [2, 'Corcheas'], [3, 'Tresillos'], [4, 'Semicorcheas']];
+const isCompound = sig => ['6/8', '9/8', '12/8'].includes(sig);
+function meter(sig, sub, group) {
+    const n = parseInt(sig, 10);
+    if (isCompound(sig)) { const beats = n / 3; return { steps: n, stepDiv: 3, pulses: [...Array(beats)].map((_, i) => i * 3), unit: '♩. por minuto', subOn: sub > 1 }; }
+    if (sig === '7/8') return { steps: 7, stepDiv: 2, pulses: GROUPS[group] || GROUPS['2+2+3'], unit: 'BPM (♩ = 2 corcheas)', subOn: sub > 1 };
+    return { steps: n * sub, stepDiv: sub, pulses: [...Array(n)].map((_, i) => i * sub), unit: 'BPM', subOn: sub > 1 };
+}
+
+// ================== RITMOS ==================
+// Cada ritmo trae su métrica, su grilla (casilleros por pulso) y sus pistas (1 = golpe).
+// Los marcados como "base" son un punto de partida para ajustar con el editor.
+const B = s => s.split('').map(Number);
+const PRESETS = {
+    clic:      { cat: 'basico', name: 'Clic', desc: 'Metrónomo clásico: elegí la métrica y la subdivisión.' },
+    rock:      { cat: 'rock', name: 'Rock', sig: '4/4', stepDiv: 2, desc: 'Beat básico: bombo en 1 y 3, caja en 2 y 4, hi-hat en corcheas.',
+                 tracks: { hihat: B('11111111'), caja: B('00100010'), bombo: B('10001000') } },
+    pop:       { cat: 'rock', name: 'Pop / Balada', sig: '4/4', stepDiv: 2, desc: 'Bombo en el 1, el 3 y el "y" del 3; caja en 2 y 4.',
+                 tracks: { hihat: B('11111111'), caja: B('00100010'), bombo: B('10001100') } },
+    funk:      { cat: 'rock', name: 'Funk', sig: '4/4', stepDiv: 4, desc: 'En semicorcheas: caja en 2 y 4, bombo sincopado.',
+                 tracks: { hihat: B('1010101010101010'), caja: B('0000100000001000'), bombo: B('1000001000100000') } },
+    shuffle:   { cat: 'rock', name: 'Shuffle', sig: '4/4', stepDiv: 3, desc: 'Blues shuffle: corcheas swingueadas (1ª y 3ª de cada tresillo).',
+                 tracks: { hihat: B('101101101101'), caja: B('000100000100'), bombo: B('100000100000') } },
+    jazz:      { cat: 'latino', name: 'Jazz (swing)', sig: '4/4', stepDiv: 3, desc: 'Ride "chin, chin-ga-chin" y hi-hat con el pie en 2 y 4. El bombo queda libre para que lo agregues.',
+                 tracks: { ride: B('100101100101'), hihat: B('000100000100'), bombo: B('000000000000') } },
+    bossa:     { cat: 'latino', name: 'Bossa nova', sig: '4/4', stepDiv: 2, desc: 'Dos compases: bombo en 1 y "y" del 2, rim con la clave de bossa, hi-hat en corcheas.',
+                 tracks: { hihat: B('1111111111111111'), rim: B('1001001000100100'), bombo: B('1001100110011001') } },
+    reggae:    { cat: 'latino', name: 'Reggae', sig: '4/4', stepDiv: 2, desc: 'One drop: bombo y rim juntos, solo en el 3.',
+                 tracks: { hihat: B('11111111'), rim: B('00001000'), bombo: B('00001000') } },
+    cumbia:    { cat: 'latino', name: 'Cumbia', sig: '4/4', stepDiv: 2, desc: 'Versión base: el hi-hat hace de güiro (larga, corta, corta). Revisala y ajustala con el editor.',
+                 tracks: { hihat: B('10111011'), caja: B('00010001'), bombo: B('10001000') } },
+    chacarera: { cat: 'folk', name: 'Chacarera', sig: '6/8', stepDiv: 3, desc: 'Bombo legüero: versión base (aro y parche). Revisala y ajustala con el editor.',
+                 tracks: { aro: B('110100'), parche: B('001010') } },
+    zamba:     { cat: 'folk', name: 'Zamba', sig: '6/8', stepDiv: 3, desc: 'Bombo legüero: versión base (aro y parche). Revisala y ajustala con el editor.',
+                 tracks: { aro: B('001001'), parche: B('100100') } },
+    carnavalito: { cat: 'folk', name: 'Carnavalito', sig: '2/4', stepDiv: 4, desc: 'Carnavalito / huayno: corchea y dos semicorcheas. Versión base para revisar.',
+                 tracks: { parche: B('10111011') } },
+    milonga:   { cat: 'folk', name: 'Milonga', sig: '2/4', stepDiv: 4, desc: 'El 3+3+2 (ritmo de habanera). Versión base para revisar.',
+                 tracks: { bombo: B('10010010') } },
+    vals:      { cat: 'folk', name: 'Vals', sig: '3/4', stepDiv: 1, desc: 'Bombo en el 1, caja en el 2 y el 3.',
+                 tracks: { caja: B('011'), bombo: B('100') } }
+};
+const CATS = [['basico', ''], ['rock', 'Rock y pop'], ['latino', 'Jazz y latinos'], ['folk', 'Folklore y tango'], ['mine', 'Mis ritmos']];
+const ALL_TRACKS = ['ride', 'hihat', 'caja', 'rim', 'bombo', 'aro', 'parche'];
+const TRACK_NAMES = { hihat: 'Hi-hat', caja: 'Caja', bombo: 'Bombo', aro: 'Aro', parche: 'Parche', ride: 'Ride', rim: 'Rim' };
+const clone = o => JSON.parse(JSON.stringify(o));
+// Cambios que hiciste a los ritmos de la app (se pueden restaurar)
+let custom = {};
+try { const c = JSON.parse(lsGet('metro_patterns') || '{}'); if (c && typeof c === 'object') custom = c; } catch (e) {}
+function validTracks(id, t) {
+    const p = PRESETS[id]; if (!p || !p.tracks || !t || typeof t !== 'object') return null;
+    const out = {}; for (const k in p.tracks) { const arr = t[k]; out[k] = Array.isArray(arr) && arr.length === p.tracks[k].length ? arr.map(x => x ? 1 : 0) : p.tracks[k].slice(); }
+    return out;
+}
+// Ritmos creados por vos
+let mine = [];
+function cleanRhythm(r) {
+    if (!r || typeof r !== 'object' || !/^mio-/.test(String(r.id)) || !SIGS.includes(r.sig) || ![1, 2, 3, 4].includes(r.stepDiv) || !r.tracks || typeof r.tracks !== 'object') return null;
+    const tracks = {}; let len = 0;
+    for (const k of ALL_TRACKS) {
+        const arr = r.tracks[k]; if (!Array.isArray(arr) || !arr.length || arr.length > 96) continue;
+        if (len && arr.length !== len) return null; len = arr.length; tracks[k] = arr.map(x => x ? 1 : 0);
+    }
+    if (!len) return null;
+    return { id: String(r.id).slice(0, 40), cat: 'mine', name: String(r.name || 'Mi ritmo').slice(0, 40), sig: r.sig, stepDiv: r.stepDiv, tracks, desc: 'Ritmo creado por vos. Tocá los casilleros para cambiarlo.' };
+}
+try { const m = JSON.parse(lsGet('metro_my_rhythms') || '[]'); if (Array.isArray(m)) mine = m.map(cleanRhythm).filter(Boolean); } catch (e) {}
+const saveMine = () => lsSet('metro_my_rhythms', JSON.stringify(mine.map(({ id, name, sig, stepDiv, tracks }) => ({ id, name, sig, stepDiv, tracks }))));
+const rhythmOf = id => PRESETS[id] || mine.find(r => r.id === id) || null;
+function tracksOf(id) {
+    const r = rhythmOf(id); if (!r || !r.tracks) return null;
+    return PRESETS[id] ? (validTracks(id, custom[id]) || clone(r.tracks)) : r.tracks;
+}
+
+// ================== ESTADO ==================
+let st = { bpm: 100, sig: '4/4', sub: 1, group: '2+2+3', rhythm: 'clic', accent: true, vol: 80, sound: 'synth' };
+try { Object.assign(st, JSON.parse(lsGet('metro_state') || '{}')); } catch (e) {}
+st.bpm = clampBpm(st.bpm); if (!SIGS.includes(st.sig)) st.sig = '4/4'; if (!rhythmOf(st.rhythm)) st.rhythm = 'clic'; if (![1, 2, 3, 4].includes(st.sub)) st.sub = 1;
+const saveState = () => lsSet('metro_state', JSON.stringify(st));
+let songs = [];
+try { const s = JSON.parse(lsGet('metro_songs') || '[]'); if (Array.isArray(s)) songs = s.map(cleanSong).filter(Boolean); } catch (e) {}
+function cleanSong(s) {
+    if (!s || typeof s !== 'object') return null;
+    return { id: String(s.id || newId()).slice(0, 40), name: String(s.name || 'Tema').slice(0, 60), bpm: clampBpm(s.bpm), sig: SIGS.includes(s.sig) ? s.sig : '4/4',
+             sub: [1, 2, 3, 4].includes(s.sub) ? s.sub : 1, group: GROUPS[s.group] ? s.group : '2+2+3', rhythm: rhythmOf(s.rhythm) ? s.rhythm : 'clic', accent: s.accent !== false };
+}
+const saveSongs = () => lsSet('metro_songs', JSON.stringify(songs));
+let curSong = null;
+
+// Compás actual en casilleros: qué suena en cada uno
+function currentBar() {
+    if (st.rhythm === 'clic') {
+        const m = meter(st.sig, st.sub, st.group), hits = [];
+        for (let i = 0; i < m.steps; i++) {
+            const pi = m.pulses.indexOf(i);
+            if (pi === 0) hits.push([[st.accent ? 'acento' : 'pulso', 1]]);
+            else if (pi > 0) hits.push([['pulso', 1]]);
+            else hits.push(m.subOn ? [['sub', 1]] : []);
+        }
+        return { steps: m.steps, stepDur: 60 / st.bpm / m.stepDiv, pulses: m.pulses, hits, unit: m.unit };
+    }
+    const p = rhythmOf(st.rhythm), t = tracksOf(st.rhythm), n = t[Object.keys(t)[0]].length;
+    const m = meter(p.sig, p.stepDiv, st.group);
+    const hits = [...Array(n)].map((_, i) => Object.keys(t).filter(k => t[k][i]).map(k => [k, i === 0 ? 1 : 0.8]));
+    let pulses;
+    if (p.sig === '7/8') { pulses = []; for (let b = 0; b < n; b += 7) (GROUPS[st.group] || GROUPS['2+2+3']).forEach(o => { if (b + o < n) pulses.push(b + o); }); }
+    else pulses = [...Array(Math.round(n / p.stepDiv))].map((_, i) => i * p.stepDiv);
+    return { steps: n, stepDur: 60 / st.bpm / p.stepDiv, pulses, hits, unit: m.unit };
+}
+
+// ================== SONIDO ==================
+let ctx = null, master = null, noise = null;
+const userBuf = {};
+function ac() {
+    if (!ctx) {
+        ctx = new (window.AudioContext || window.webkitAudioContext)();
+        master = ctx.createGain(); master.connect(ctx.destination); setVol();
+        noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+        loadUserSounds();
+    }
+    if (ctx.state === 'suspended') ctx.resume();
+    return ctx;
+}
+function setVol() { if (master) master.gain.value = Math.pow(st.vol / 100, 1.6) * 0.9; }
+function env(t, peak, dur) { const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); g.connect(master); return g; }
+function tone(t, f, type, peak, dur, f2) { const o = ctx.createOscillator(); o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur * 0.6); o.connect(env(t, peak, dur)); o.start(t); o.stop(t + dur + 0.02); }
+function noiseHit(t, ftype, f, q, peak, dur) { const s = ctx.createBufferSource(); s.buffer = noise; const fl = ctx.createBiquadFilter(); fl.type = ftype; fl.frequency.value = f; fl.Q.value = q; s.connect(fl); fl.connect(env(t, peak, dur)); s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.02); }
+function playBuf(buf, t, v) { const s = ctx.createBufferSource(); s.buffer = buf; const g = ctx.createGain(); g.gain.value = v; s.connect(g); g.connect(master); s.start(t); }
+// Sonidos propios (síntesis), pensados para parecerse a un metrónomo clásico y a un bombo legüero
+const SYNTH = {
+    acento: (t, v) => { tone(t, 1760, 'sine', 0.7 * v, 0.09); tone(t, 2640, 'sine', 0.25 * v, 0.06); },
+    pulso: (t, v) => { tone(t, 1000, 'sine', 0.55 * v, 0.045); noiseHit(t, 'bandpass', 2500, 2, 0.12 * v, 0.015); },
+    sub: (t, v) => { noiseHit(t, 'highpass', 6500, 0.7, 0.22 * v, 0.018); },
+    bombo: (t, v) => { tone(t, 130, 'sine', 0.95 * v, 0.28, 48); noiseHit(t, 'lowpass', 400, 0.7, 0.2 * v, 0.03); },
+    parche: (t, v) => { tone(t, 110, 'sine', 0.95 * v, 0.34, 55); tone(t, 220, 'triangle', 0.18 * v, 0.08, 120); noiseHit(t, 'lowpass', 600, 0.7, 0.25 * v, 0.04); },
+    aro: (t, v) => { noiseHit(t, 'bandpass', 2800, 1.5, 0.6 * v, 0.035); tone(t, 1150, 'triangle', 0.25 * v, 0.025); },
+    caja: (t, v) => { noiseHit(t, 'bandpass', 1900, 0.6, 0.6 * v, 0.14); tone(t, 190, 'triangle', 0.35 * v, 0.08, 150); },
+    hihat: (t, v) => { noiseHit(t, 'highpass', 7500, 0.8, 0.28 * v, 0.04); },
+    ride: (t, v) => { noiseHit(t, 'bandpass', 5200, 1.2, 0.22 * v, 0.45); tone(t, 3200, 'square', 0.025 * v, 0.3); tone(t, 4700, 'square', 0.018 * v, 0.25); },
+    rim: (t, v) => { tone(t, 1650, 'triangle', 0.45 * v, 0.035); noiseHit(t, 'bandpass', 3200, 3, 0.35 * v, 0.03); }
+};
+function hit(name, t, v) {
+    if (v <= 0) return;
+    if (st.sound === 'mine' && userBuf[name]) return playBuf(userBuf[name], t, v);
+    SYNTH[name] && SYNTH[name](t, v);
+}
+
+// ================== MOTOR (programación por adelantado: no se atrasa) ==================
+let playing = false, timer = null, nextTime = 0, step = 0, bar = null, visQ = [], raf = null, wake = null;
+const LOOKAHEAD = 0.12;
+function scheduler() {
+    while (nextTime < ctx.currentTime + LOOKAHEAD) {
+        if (step === 0) bar = currentBar(); // los cambios entran al comienzo de cada compás
+        if (step >= bar.steps) step = 0;
+        bar.hits[step].forEach(([name, v]) => hit(name, nextTime, v));
+        visQ.push({ t: nextTime, step, pulse: bar.pulses.indexOf(step) });
+        nextTime += bar.stepDur; step = (step + 1) % bar.steps;
+        if (step === 0) bar = currentBar();
+    }
+}
+function start() {
+    ac(); playing = true; bar = currentBar(); step = 0; nextTime = ctx.currentTime + 0.08; visQ = [];
+    timer = setInterval(scheduler, 25); scheduler(); draw();
+    $('playBtn').textContent = '■ Parar'; $('playBtn').classList.add('on');
+    requestWake();
+}
+function stop() {
+    playing = false; clearInterval(timer); cancelAnimationFrame(raf); visQ = [];
+    $('playBtn').textContent = '▶ Tocar'; $('playBtn').classList.remove('on');
+    document.querySelectorAll('.beat.lit,.step.lit,.cell.lit').forEach(x => x.classList.remove('lit'));
+    releaseWake();
+}
+$('playBtn').onclick = () => playing ? stop() : start();
+function draw() {
+    if (!playing) return;
+    const now = ctx.currentTime;
+    let cur = null; while (visQ.length && visQ[0].t <= now) cur = visQ.shift();
+    if (cur) {
+        const beats = $('beats').children, steps = $('steps').children;
+        if (cur.pulse >= 0) [...beats].forEach((b, i) => b.classList.toggle('lit', i === cur.pulse));
+        [...steps].forEach((s, i) => s.classList.toggle('lit', i === cur.step));
+        document.querySelectorAll('.cell.lit').forEach(c => c.classList.remove('lit'));
+        document.querySelectorAll(`.cell[data-s="${cur.step}"]`).forEach(c => c.classList.add('lit'));
+    }
+    raf = requestAnimationFrame(draw);
+}
+async function requestWake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {} }
+function releaseWake() { if (wake) { wake.release().catch(() => {}); wake = null; } }
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && playing) requestWake(); });
+document.addEventListener('keydown', e => { if (e.code === 'Space' && !/INPUT|SELECT|TEXTAREA|BUTTON/.test(e.target.tagName)) { e.preventDefault(); playing ? stop() : start(); } });
+
+// ================== PANTALLA ==================
+const TEMPO_NAMES = [[40, 'Grave'], [60, 'Largo'], [66, 'Larghetto'], [76, 'Adagio'], [108, 'Andante'], [120, 'Moderato'], [156, 'Allegro'], [176, 'Vivace'], [200, 'Presto'], [999, 'Prestissimo']];
+function renderTempo() {
+    const b = currentBar();
+    $('bpmVal').textContent = st.bpm; $('bpmSlider').value = st.bpm; $('bpmUnit').textContent = b.unit;
+    $('tempoName').textContent = TEMPO_NAMES.find(([v]) => st.bpm < v)[1];
+    const beats = $('beats'); beats.innerHTML = '';
+    b.pulses.forEach((_, i) => beats.appendChild(el('span', 'beat' + (i === 0 && (st.rhythm !== 'clic' || st.accent) ? ' acc' : ''))));
+    const steps = $('steps'); steps.innerHTML = '';
+    if (b.steps > b.pulses.length) for (let i = 0; i < b.steps; i++) steps.appendChild(el('span', 'step'));
+    $('nowSong').textContent = curSong ? `🎵 ${curSong.name}` : '';
+}
+function setBpm(v) { st.bpm = clampBpm(v); saveState(); renderTempo(); }
+$('bpmDown').onclick = () => setBpm(st.bpm - 1); $('bpmUp').onclick = () => setBpm(st.bpm + 1);
+// mantener apretado: cambia rápido
+['bpmDown', 'bpmUp'].forEach(id => {
+    let t1 = null, t2 = null; const d = id === 'bpmUp' ? 1 : -1;
+    const startHold = () => { t1 = setTimeout(() => { t2 = setInterval(() => setBpm(st.bpm + d * 2), 70); }, 450); };
+    const endHold = () => { clearTimeout(t1); clearInterval(t2); };
+    $(id).addEventListener('pointerdown', startHold); ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $(id).addEventListener(ev, endHold));
+});
+$('bpmSlider').oninput = e => setBpm(e.target.value);
+$('vol').value = st.vol; $('vol').oninput = e => { st.vol = parseInt(e.target.value, 10); setVol(); saveState(); };
+let taps = [];
+$('tapBtn').onclick = () => {
+    const now = performance.now(); taps = taps.filter(t => now - t < 2500); taps.push(now);
+    if (taps.length >= 2) { let s = 0; for (let i = 1; i < taps.length; i++) s += taps[i] - taps[i - 1]; setBpm(Math.round(60000 / (s / (taps.length - 1)))); }
+};
+
+function renderRhythm() {
+    const box = $('rhythms'); box.innerHTML = '';
+    CATS.forEach(([cat, title]) => {
+        const list = cat === 'mine' ? mine : Object.keys(PRESETS).filter(id => PRESETS[id].cat === cat).map(id => Object.assign({ id }, PRESETS[id]));
+        if (cat === 'mine' && !list.length) return;
+        if (title) box.appendChild(el('div', 'cat-t', title));
+        list.forEach(p => {
+            const b = el('button', 'chip' + (st.rhythm === p.id ? ' on' : ''), p.name); b.type = 'button';
+            if (p.sig) b.appendChild(el('small', '', p.sig));
+            b.onclick = () => { st.rhythm = p.id; saveState(); renderAll(); };
+            box.appendChild(b);
+        });
+    });
+    const p = rhythmOf(st.rhythm), isMine = !PRESETS[st.rhythm];
+    $('rhythmDesc').textContent = p.desc + (custom[st.rhythm] ? ' (editado por vos)' : '');
+    $('clickOpts').classList.toggle('hidden', st.rhythm !== 'clic');
+    $('patternBox').classList.toggle('hidden', st.rhythm === 'clic');
+    $('patRestore').classList.toggle('hidden', isMine);
+    $('patRename').classList.toggle('hidden', !isMine); $('patDelete').classList.toggle('hidden', !isMine);
+    if (st.rhythm === 'clic') {
+        const sig = $('sigSel'); sig.innerHTML = ''; SIGS.forEach(s => { const o = el('option', '', s); o.value = s; o.selected = s === st.sig; sig.appendChild(o); });
+        const sub = $('subSel'); sub.innerHTML = '';
+        const subs = isCompound(st.sig) || st.sig === '7/8' ? [[1, 'Sin corcheas'], [2, 'Con corcheas']] : SUBS;
+        subs.forEach(([v, t]) => { const o = el('option', '', t); o.value = v; o.selected = v === st.sub || (subs.length === 2 && ((v === 2) === (st.sub > 1))); sub.appendChild(o); });
+        $('groupField').classList.toggle('hidden', st.sig !== '7/8');
+        const g = $('groupSel'); g.innerHTML = ''; Object.keys(GROUPS).forEach(k => { const o = el('option', '', k); o.value = k; o.selected = k === st.group; g.appendChild(o); });
+        $('accChk').checked = st.accent;
+    } else renderPattern();
+}
+$('sigSel').onchange = e => { st.sig = e.target.value; if ((isCompound(st.sig) || st.sig === '7/8') && st.sub > 2) st.sub = 2; saveState(); renderAll(); };
+$('subSel').onchange = e => { st.sub = parseInt(e.target.value, 10); saveState(); renderAll(); };
+$('groupSel').onchange = e => { st.group = e.target.value; saveState(); renderAll(); };
+$('accChk').onchange = e => { st.accent = e.target.checked; saveState(); renderAll(); };
+
+function savePatternChange(id, tt) {
+    if (PRESETS[id]) { custom[id] = tt; lsSet('metro_patterns', JSON.stringify(custom)); }
+    else { const r = mine.find(x => x.id === id); r.tracks = tt; saveMine(); }
+}
+function renderPattern() {
+    const id = st.rhythm, p = rhythmOf(id), t = tracksOf(id), keys = ALL_TRACKS.filter(k => t[k]), n = t[keys[0]].length, perBar = p.sig === '7/8' ? 7 : (isCompound(p.sig) ? parseInt(p.sig, 10) : parseInt(p.sig, 10) * p.stepDiv);
+    // La grilla se parte en renglones de hasta 8 casilleros (un compás o medio), así se ve entera en el celular
+    let chunk = perBar;
+    if (p.sig !== '7/8') for (let c = Math.min(8, perBar); c >= 1; c--) if (perBar % c === 0 && c % p.stepDiv === 0) { chunk = c; break; }
+    const g = $('patGrid'); g.innerHTML = ''; g.style.gridTemplateColumns = '';
+    for (let from = 0; from < n; from += chunk) {
+        const bar = Math.floor(from / perBar) + 1, part = (from % perBar) / chunk;
+        if (n > chunk) g.appendChild(el('div', 'blk-t', `Compás ${bar}` + (perBar > chunk ? ` · ${part === 0 ? '1ª' : part === 1 ? '2ª' : (part + 1) + 'ª'} mitad` : '')));
+        const blk = el('div', 'blk'); blk.style.gridTemplateColumns = `56px repeat(${Math.min(chunk, n - from)}, minmax(26px, 1fr))`;
+        keys.forEach(k => {
+            blk.appendChild(el('div', 'lbl', TRACK_NAMES[k] || k));
+            for (let i = from; i < Math.min(from + chunk, n); i++) {
+                const v = t[k][i];
+                const c = el('button', 'cell' + (v ? ' on' : '') + (i % p.stepDiv === 0 ? ' beat1' : '')); c.type = 'button'; c.dataset.s = i;
+                c.setAttribute('aria-label', `${TRACK_NAMES[k] || k}, casillero ${i + 1}${v ? ', con golpe' : ''}`);
+                c.onclick = () => {
+                    const tt = clone(tracksOf(id)); tt[k][i] = tt[k][i] ? 0 : 1; savePatternChange(id, tt);
+                    c.classList.toggle('on', !!tt[k][i]); if (PRESETS[id]) $('rhythmDesc').textContent = p.desc + ' (editado por vos)';
+                    if (!playing) { ac(); hit(k, ctx.currentTime + 0.02, tt[k][i] ? 1 : 0); }
+                };
+                blk.appendChild(c);
+            }
+        });
+        g.appendChild(blk);
+    }
+    // Instrumentos (solo en tus ritmos): agregar o quitar filas
+    const ib = $('patInstr'); ib.innerHTML = ''; ib.classList.toggle('hidden', !!PRESETS[id]);
+    if (!PRESETS[id]) {
+        ib.appendChild(el('div', 'cat-t', 'Instrumentos'));
+        ALL_TRACKS.forEach(k => {
+            const on = !!t[k], b = el('button', 'chip' + (on ? ' on' : ''), TRACK_NAMES[k]); b.type = 'button';
+            b.onclick = () => {
+                const tt = clone(t);
+                if (on) { if (Object.keys(tt).length === 1) return toast('Tiene que quedar al menos un instrumento'); if (tt[k].some(x => x) && !confirm(`¿Quitar ${TRACK_NAMES[k]} y sus golpes?`)) return; delete tt[k]; }
+                else tt[k] = new Array(n).fill(0);
+                savePatternChange(id, tt); renderAll();
+            };
+            ib.appendChild(b);
+        });
+    }
+}
+$('patRestore').onclick = () => { if (!custom[st.rhythm]) return toast('Ya está como el original'); if (!confirm('¿Volver al patrón original? Se pierden tus cambios en este ritmo.')) return; delete custom[st.rhythm]; lsSet('metro_patterns', JSON.stringify(custom)); renderAll(); };
+$('patDuplicate').onclick = () => {
+    const p = rhythmOf(st.rhythm), name = (prompt('Nombre de tu ritmo', `${p.name} (mío)`) || '').trim(); if (!name) return;
+    const r = cleanRhythm({ id: 'mio-' + newId(), name, sig: p.sig, stepDiv: p.stepDiv, tracks: clone(tracksOf(st.rhythm)) });
+    mine.push(r); saveMine(); st.rhythm = r.id; saveState(); renderAll(); toast('✓ Guardado en "Mis ritmos"');
+};
+$('patRename').onclick = () => { const r = mine.find(x => x.id === st.rhythm); const name = (prompt('Nombre del ritmo', r.name) || '').trim(); if (name) { r.name = name.slice(0, 40); saveMine(); renderAll(); } };
+$('patDelete').onclick = () => {
+    const r = mine.find(x => x.id === st.rhythm), used = songs.filter(s => s.rhythm === r.id);
+    if (!confirm(`¿Borrar el ritmo "${r.name}"?` + (used.length ? `\n\nLo usan ${used.length} ${used.length === 1 ? 'tema' : 'temas'}: van a pasar a "Clic".` : ''))) return;
+    mine = mine.filter(x => x.id !== r.id); saveMine();
+    used.forEach(s => s.rhythm = 'clic'); saveSongs();
+    st.rhythm = 'clic'; saveState(); renderAll();
+};
+// Crear un ritmo desde cero
+$('newRhythm').onclick = () => modal(m => {
+    m.appendChild(el('h3', '', 'Crear un ritmo'));
+    const f = (label, input) => { const d = el('div', 'field'); d.style.marginBottom = '12px'; d.append(el('label', '', label), input); return d; };
+    const name = el('input'); name.maxLength = 40; name.placeholder = 'Ej: Rumba del ensayo'; m.appendChild(f('Nombre', name));
+    const sig = el('select'); SIGS.forEach(s => { const o = el('option', '', s); o.value = s; o.selected = s === '4/4'; sig.appendChild(o); });
+    const grid = el('select'), gridField = f('Grilla', grid);
+    const fillGrid = () => { grid.innerHTML = ''; const fixed = isCompound(sig.value) || sig.value === '7/8';
+        (fixed ? [[sig.value === '7/8' ? 2 : 3, 'Corcheas']] : [[1, 'Negras'], [2, 'Corcheas'], [3, 'Tresillos'], [4, 'Semicorcheas']]).forEach(([v, t]) => { const o = el('option', '', t); o.value = v; o.selected = v === 2; grid.appendChild(o); }); };
+    fillGrid(); sig.onchange = fillGrid;
+    const bars = el('select'); [[1, '1 compás'], [2, '2 compases']].forEach(([v, t]) => { const o = el('option', '', t); o.value = v; bars.appendChild(o); });
+    const r1 = el('div', 'row2'); r1.append(f('Métrica', sig), gridField); m.appendChild(r1); m.appendChild(f('Largo', bars));
+    m.appendChild(el('div', 'cat-t', 'Instrumentos'));
+    const chosen = new Set(['hihat', 'caja', 'bombo']), ch = el('div', 'chips');
+    ALL_TRACKS.forEach(k => { const b = el('button', 'chip' + (chosen.has(k) ? ' on' : ''), TRACK_NAMES[k]); b.type = 'button'; b.onclick = () => { chosen.has(k) ? chosen.delete(k) : chosen.add(k); b.classList.toggle('on', chosen.has(k)); }; ch.appendChild(b); });
+    m.appendChild(ch);
+    const ok = el('button', 'btn primary', 'Crear y editar'); ok.type = 'button'; ok.style.cssText = 'width:100%;margin-top:16px;';
+    ok.onclick = () => {
+        if (!name.value.trim()) return alert('Ponele un nombre.');
+        if (!chosen.size) return alert('Elegí al menos un instrumento.');
+        const s = sig.value, div = parseInt(grid.value, 10), num = parseInt(s, 10);
+        const per = s === '7/8' ? 7 : (isCompound(s) ? num : num * div), n = per * parseInt(bars.value, 10);
+        const tracks = {}; ALL_TRACKS.filter(k => chosen.has(k)).forEach(k => tracks[k] = new Array(n).fill(0));
+        const r = cleanRhythm({ id: 'mio-' + newId(), name: name.value.trim(), sig: s, stepDiv: div, tracks });
+        mine.push(r); saveMine(); st.rhythm = r.id; saveState(); closeModal(); renderAll();
+        toast('Tocá los casilleros para armarlo'); $('patternBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    };
+    m.appendChild(ok);
+    const cancel = el('button', 'btn ghost', 'Cancelar'); cancel.type = 'button'; cancel.style.cssText = 'width:100%;margin-top:6px;'; cancel.onclick = closeModal; m.appendChild(cancel);
+    setTimeout(() => name.focus(), 50);
+});
+
+// ================== TEMAS ==================
+function renderSongs() {
+    const ul = $('songList'); ul.innerHTML = '';
+    if (!songs.length) ul.appendChild(el('li', 'muted small', 'Todavía no guardaste temas.'));
+    songs.forEach((s, i) => {
+        const li = el('li', 'song-item' + (curSong && curSong.id === s.id ? ' cur' : ''));
+        const o = el('button', 'song-open'); o.type = 'button';
+        o.append(el('b', '', s.name), el('span', '', `${s.bpm} · ${s.rhythm === 'clic' ? s.sig + (s.sig === '7/8' ? ' (' + s.group + ')' : '') : (rhythmOf(s.rhythm) || PRESETS.clic).name}`));
+        o.onclick = () => loadSong(s);
+        const up = el('button', 'song-move', '↑'), dn = el('button', 'song-move', '↓'), rm = el('button', 'song-move', '✕');
+        [up, dn, rm].forEach(b => b.type = 'button'); up.setAttribute('aria-label', 'Subir'); dn.setAttribute('aria-label', 'Bajar'); rm.setAttribute('aria-label', 'Borrar tema');
+        up.disabled = i === 0; dn.disabled = i === songs.length - 1;
+        const mv = d => { [songs[i], songs[i + d]] = [songs[i + d], songs[i]]; saveSongs(); renderSongs(); };
+        up.onclick = () => mv(-1); dn.onclick = () => mv(1);
+        rm.onclick = () => { if (!confirm(`¿Borrar "${s.name}"?`)) return; songs.splice(i, 1); if (curSong && curSong.id === s.id) curSong = null; saveSongs(); renderAll(); };
+        li.append(o, up, dn, rm); ul.appendChild(li);
+    });
+    $('songNav').classList.toggle('hidden', !(curSong && songs.length > 1));
+}
+function loadSong(s) { curSong = s; Object.assign(st, { bpm: s.bpm, sig: s.sig, sub: s.sub, group: s.group, rhythm: s.rhythm, accent: s.accent }); saveState(); renderAll(); toast(`🎵 ${s.name} · ${s.bpm}`); }
+function songMove(d) { if (!curSong) return; const i = songs.findIndex(x => x.id === curSong.id), j = i + d; if (j >= 0 && j < songs.length) loadSong(songs[j]); }
+$('prevSong').onclick = () => songMove(-1); $('nextSong').onclick = () => songMove(1);
+$('addSong').onclick = () => {
+    const name = (prompt('Nombre del tema', '') || '').trim(); if (!name) return;
+    const s = cleanSong({ id: newId(), name, bpm: st.bpm, sig: st.sig, sub: st.sub, group: st.group, rhythm: st.rhythm, accent: st.accent });
+    songs.push(s); curSong = s; saveSongs(); renderAll(); toast('✓ Tema guardado');
+};
+
+// ================== MIS SONIDOS (archivos del usuario, solo en este dispositivo) ==================
+const SLOTS = [['acento', 'Acento (1er tiempo)'], ['pulso', 'Pulso'], ['sub', 'Subdivisión'], ['bombo', 'Bombo / parche'], ['aro', 'Aro']];
+function loadUserSounds() {
+    SLOTS.forEach(([k]) => {
+        const d = lsGet('metro_snd_' + k); if (!d) return;
+        try { const bin = atob(d.split(',')[1]), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+              ctx.decodeAudioData(arr.buffer, b => { userBuf[k] = b; if (k === 'bombo') userBuf.parche = b; }, () => {}); } catch (e) {}
+    });
+}
+$('soundBtn').onclick = () => modal(m => {
+    m.appendChild(el('h3', '', 'Sonidos'));
+    const seg = el('div', 'chips');
+    [['synth', 'Sonidos de la app'], ['mine', 'Mis sonidos']].forEach(([v, t]) => { const b = el('button', 'chip' + (st.sound === v ? ' on' : ''), t); b.type = 'button'; b.onclick = () => { st.sound = v; saveState(); [...seg.children].forEach(x => x.classList.toggle('on', x === b)); }; seg.appendChild(b); });
+    m.appendChild(seg);
+    m.appendChild(el('p', 'small muted', 'Podés cargar tus propios sonidos (WAV o MP3 cortos, hasta 300 KB). Quedan guardados solo en este dispositivo: no se suben a ningún lado. Usá sonidos tuyos o con permiso para usarlos.'));
+    SLOTS.forEach(([k, label]) => {
+        const row = el('div', 'slot'), info = el('div'); info.appendChild(el('b', '', label)); info.appendChild(el('small', '', lsGet('metro_snd_' + k) ? '✓ Cargado' : 'Sin cargar (usa el de la app)'));
+        const inp = el('input'); inp.type = 'file'; inp.accept = 'audio/*'; inp.className = 'hidden';
+        const up = el('button', 'btn small', 'Cargar'); up.type = 'button'; up.onclick = () => inp.click();
+        const del = el('button', 'btn small', '✕'); del.type = 'button'; del.setAttribute('aria-label', 'Quitar ' + label);
+        del.onclick = () => { try { localStorage.removeItem('metro_snd_' + k); } catch (e) {} delete userBuf[k]; if (k === 'bombo') delete userBuf.parche; info.lastChild.textContent = 'Sin cargar (usa el de la app)'; };
+        inp.onchange = () => {
+            const f = inp.files[0]; inp.value = ''; if (!f) return;
+            if (!/^audio\//.test(f.type)) return alert('Ese archivo no es de audio.');
+            if (f.size > 300 * 1024) return alert('El archivo es muy grande: usá un sonido corto (hasta 300 KB).');
+            const r = new FileReader();
+            r.onload = () => {
+                ac();
+                const bin = atob(r.result.split(',')[1]), arr = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+                ctx.decodeAudioData(arr.buffer, b => {
+                    if (b.duration > 3) return alert('El sonido dura más de 3 segundos: usá uno corto.');
+                    if (!lsSet('metro_snd_' + k, r.result)) return;
+                    userBuf[k] = b; if (k === 'bombo') userBuf.parche = b;
+                    info.lastChild.textContent = '✓ Cargado'; st.sound = 'mine'; saveState(); [...seg.children].forEach((x, n) => x.classList.toggle('on', n === 1));
+                    playBuf(b, ctx.currentTime + 0.02, 1);
+                }, () => alert('No se pudo leer ese audio.'));
+            };
+            r.readAsDataURL(f);
+        };
+        row.append(info, up, del, inp); m.appendChild(row);
+    });
+    const ok = el('button', 'btn primary', 'Listo'); ok.type = 'button'; ok.style.cssText = 'width:100%;margin-top:14px;'; ok.onclick = closeModal; m.appendChild(ok);
+});
+
+// ================== VENTANAS / TUTORIAL ==================
+function modal(build) { closeModal(); const bg = el('div', 'modal-bg'); bg.onclick = e => { if (e.target === bg) closeModal(); }; const m = el('div', 'modal'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); build(m); bg.appendChild(m); $('modalRoot').appendChild(bg); }
+function closeModal() { $('modalRoot').innerHTML = ''; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+const TUT = [
+    { icon: '⏱️', title: 'Metrónomo', body: ['Elegí el tempo con − / +, la barra o tocando TAP al ritmo. Tocá ▶ para empezar (o la barra espaciadora en la compu).', 'La pantalla no se apaga mientras suena.'] },
+    { icon: '🥁', title: 'Ritmos y métricas', body: ['"Clic" es el metrónomo clásico: elegís métrica (2/4 a 12/8, también 7/8) y subdivisión.', 'Hay ritmos de rock, pop, jazz, latinos y folklore. Se editan tocando los casilleros, y con "＋ Crear ritmo" o "Duplicar" armás los tuyos.'] },
+    { icon: '🎵', title: 'Tus temas', body: ['Guardá cada tema con su tempo, métrica y ritmo. En el ensayo tocás el nombre y queda listo; con ◀ ▶ pasás al siguiente.', 'En 🔊 podés usar tus propios sonidos.'] }
+];
+let tut = 0;
+function showTut() {
+    const s = TUT[tut], last = tut === TUT.length - 1;
+    modal(m => {
+        const top = el('div'); top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+        const dots = el('div', 'dots'); TUT.forEach((_, i) => dots.appendChild(el('span', i === tut ? 'on' : '')));
+        const skip = el('button', 'btn ghost small', 'Saltear'); skip.type = 'button'; skip.onclick = () => { lsSet('metro_tut', '1'); closeModal(); };
+        top.append(dots, skip); m.appendChild(top);
+        m.append(el('div', 'tut-icon', s.icon), el('h3', '', s.title)); s.body.forEach(t => m.appendChild(el('p', '', t)));
+        const nav = el('div'); nav.style.cssText = 'display:flex;gap:8px;margin-top:14px;';
+        if (tut > 0) { const b = el('button', 'btn', '←'); b.type = 'button'; b.onclick = () => { tut--; showTut(); }; nav.appendChild(b); }
+        const n = el('button', 'btn primary', last ? 'Empezar' : 'Siguiente →'); n.type = 'button'; n.style.flex = '1';
+        n.onclick = () => { if (last) { lsSet('metro_tut', '1'); closeModal(); } else { tut++; showTut(); } };
+        nav.appendChild(n); m.appendChild(nav);
+    });
+}
+$('helpBtn').onclick = () => { tut = 0; showTut(); };
+
+function renderAll() { renderTempo(); renderRhythm(); renderSongs(); }
+renderAll();
+if (!lsGet('metro_tut')) showTut();
+})();
+
+</script>
+</body>
+</html>

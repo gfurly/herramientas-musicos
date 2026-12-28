@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b1120">
+<script>
+// ================== MODO CLARO / OSCURO (compartido por todas las apps) ==================
+// Va en el <head>: pone data-theme en <html> antes de dibujar la página (sin parpadeo).
+// Por defecto: oscuro (como siempre). Cada persona elige con el botón ☀️/🌙; la elección se guarda y vale para todas las apps del sitio.
+(function () {
+    var KEY = 'furly_theme';
+    function saved() { try { var v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : null; } catch (e) { return null; } }
+    var cur = saved() || 'dark', buttons = [];
+    function apply(t) {
+        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#f4f6fb' : '#0b1120');
+        buttons.forEach(paint);
+    }
+    function paint(b) { var light = cur === 'light'; b.textContent = light ? '🌙' : '☀️'; b.setAttribute('aria-label', light ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'); b.title = b.getAttribute('aria-label'); }
+    function changed() { try { document.dispatchEvent(new CustomEvent('themechange', { detail: cur })); } catch (e) {} }
+    apply(cur);
+    window.furlyTheme = {
+        get: function () { return cur; },
+        set: function (t) { if (t !== 'light' && t !== 'dark') return; cur = t; try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); changed(); },
+        toggle: function () { this.set(cur === 'light' ? 'dark' : 'light'); },
+        // Crea el botón ☀️/🌙 y lo pone antes de "ref" dentro de "parent" (o al final si no hay ref)
+        mount: function (parent, ref, cls) {
+            if (!parent) return null;
+            var b = document.createElement('button'); b.type = 'button'; b.className = cls || 'btn icon theme-btn';
+            b.addEventListener('click', function () { window.furlyTheme.toggle(); });
+            buttons.push(b); paint(b); parent.insertBefore(b, ref || null); return b;
+        }
+    };
+    // si lo cambia en otra pestaña de la misma web, se actualiza acá también
+    window.addEventListener('storage', function (e) { if (e.key === KEY && (e.newValue === 'light' || e.newValue === 'dark') && e.newValue !== cur) { cur = e.newValue; apply(cur); changed(); } });
+})();
+
+</script>
+<title>Afinador</title>
+<meta name="description" content="Afinador cromático, de guitarra, de bajo y de ukelele. El sonido se analiza en tu dispositivo: no se graba ni se envía.">
+<style>
+:root {
+    --bg: #0b1120; --bg2: #111a2e; --bg3: #1a2540; --line: #24314f; --line2: #334366;
+    --text: #e8edf7; --muted: #8a97b3; --dim: #5c6a88;
+    --accent: #3b82f6; --ok: #16a34a; --ok2: #22c55e; --chord: #fbbf24; --warn: #f97316;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+select { font-size: 16px; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; min-height: 46px; width: 100%; color-scheme: dark; }
+.app { max-width: 620px; margin: 0 auto; padding: 12px 14px 30px; }
+.hidden { display: none !important; }
+.btn { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg3); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.icon { width: 44px; padding: 0; font-size: 18px; }
+.btn.ghost { background: transparent; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 12px; }
+.head h1 { font-size: 26px; margin: 0; letter-spacing: -.02em; }
+.card { background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 42px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line2); background: var(--bg); font-weight: 800; font-size: 14px; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+/* Medidor */
+.meter { text-align: center; position: relative; }
+#gauge { width: 100%; max-width: 420px; display: block; margin: 0 auto; }
+.note { font-size: 84px; font-weight: 900; line-height: 1; letter-spacing: -.04em; margin-top: -8px; font-variant-numeric: tabular-nums; transition: color .2s; }
+.note sup { font-size: 34px; } .note sub { font-size: 26px; color: var(--muted); font-weight: 700; }
+.note.ok { color: var(--ok2); }
+.solfeo { color: var(--muted); font-weight: 700; min-height: 20px; }
+.verdict { font-size: 20px; font-weight: 900; min-height: 28px; margin-top: 6px; }
+.verdict.ok { color: var(--ok2); } .verdict.up, .verdict.down { color: var(--warn); }
+.hz { font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; min-height: 18px; }
+.idle .note, .idle .verdict { color: var(--dim); }
+
+/* Cuerdas */
+.strings { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin-top: 12px; }
+.str { min-height: 62px; border-radius: 12px; border: 2px solid var(--line2); background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; font-weight: 900; font-size: 20px; }
+.str small { font-size: 11px; color: var(--muted); font-weight: 700; }
+.str.cur { border-color: var(--accent); background: rgba(59,130,246,.15); }
+.str.ok { border-color: var(--ok2); background: rgba(34,197,94,.15); }
+.str.lock { box-shadow: 0 0 0 3px rgba(251,191,36,.5); }
+.row { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 12px; }
+.a4 { display: flex; align-items: center; gap: 6px; font-weight: 800; }
+.a4 span { min-width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
+.a4p { display: flex; gap: 6px; } .a4p .chip { min-height: 40px; padding: 0 12px; }
+.shift { margin-top: 10px; } .shift-lb { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; } .shift-row { display: flex; align-items: center; gap: 8px; }
+.shift-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 46px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg); padding: 4px 8px; text-align: center; }
+.shift-mid b { font-size: 17px; font-variant-numeric: tabular-nums; } .shift-mid span { font-size: 13px; color: var(--muted); font-weight: 700; }
+.shift .btn:disabled { opacity: .4; } .shift-warn { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+#shiftReset { margin-top: 6px; width: 100%; min-height: 36px; }
+.start { width: 100%; min-height: 60px; font-size: 18px; border-radius: 14px; margin-top: 14px; }
+.start.on { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger-txt); }
+.err { background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger-txt); border-radius: 12px; padding: 12px; font-size: 14px; line-height: 1.5; margin-top: 12px; }
+.privacy { font-size: 12px; color: var(--dim); text-align: center; margin-top: 10px; }
+.foot { margin-top: 24px; text-align: center; font-size: 13px; color: var(--dim); }
+.foot a { color: var(--chord); }
+
+/* Ventanas */
+.modal-bg { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { background: var(--bg2); border: 1px solid var(--line2); border-radius: 16px; width: 100%; max-width: 420px; padding: 18px; max-height: 90vh; overflow-y: auto; }
+.modal h3 { margin: 0 0 10px; font-size: 21px; }
+.modal p { color: var(--text2); font-size: 15px; line-height: 1.55; margin: 0 0 10px; }
+.dots { display: flex; gap: 6px; } .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line2); } .dots span.on { background: var(--accent); }
+.tut-icon { font-size: 38px; margin: 10px 0 4px; }
+/* ---- Modo claro (las variables oscuras de arriba se redefinen) ---- */
+:root { --text2: #cbd5e1; --badtxt: #fca5a5; --card-grad: linear-gradient(180deg, #17223b, #111a2e); --hoverline: #46598a; --shadow: rgba(0,0,0,.5); }
+:root[data-theme="light"] {
+    --bg: #f4f6fb; --bg2: #ffffff; --bg3: #eef2f8; --line: #e2e8f0; --line2: #cbd5e1;
+    --text: #0f172a; --text2: #334155; --muted: #5b6780; --dim: #7c879c;
+    --accent: #2563eb; --ok: #16a34a; --ok2: #15803d; --chord: #b45309; --warn: #c2410c;
+    --badtxt: #b91c1c; --card-grad: linear-gradient(180deg, #ffffff, #f3f6fb); --hoverline: #94a3b8; --shadow: rgba(15,23,42,.18);
+}
+.theme-btn { font-size: 18px; }
+.head-actions { display: flex; gap: 8px; align-items: center; }
+:root { --danger-bg: #3a0d16; --danger-line: #7f1d2d; --danger-txt: #fecdd3; }
+:root[data-theme="light"] { --danger-bg: #fee2e2; --danger-line: #fca5a5; --danger-txt: #991b1b; }
+</style>
+</head>
+<body>
+<div class="app">
+    <div class="head">
+        <h1>Afinador</h1>
+        <div class="head-actions" id="headActions"><button class="btn icon" id="helpBtn" aria-label="Cómo se usa">?</button></div>
+    </div>
+
+    <div class="card">
+        <div class="chips" id="instr" role="group" aria-label="Instrumento"></div>
+        <div id="tuningBox" style="margin-top:10px;"><select id="tuning" aria-label="Afinación"></select></div>
+        <div id="shiftBox" class="shift">
+            <div class="shift-lb">Bajar o subir toda la afinación</div>
+            <div class="shift-row">
+                <button class="btn icon" id="shiftDown" aria-label="Bajar la afinación medio tono">−</button>
+                <div class="shift-mid"><b id="shiftNum">0</b><span id="shiftLbl">Sin transporte</span></div>
+                <button class="btn icon" id="shiftUp" aria-label="Subir la afinación medio tono">+</button>
+            </div>
+            <button class="btn ghost small hidden" id="shiftReset">Volver a la afinación normal</button>
+            <p class="shift-warn hidden" id="shiftWarn">⚠️ Subir más de un tono tensa mucho las cuerdas: hacelo con cuerdas más finas.</p>
+        </div>
+    </div>
+
+    <div class="card meter idle" id="meter" aria-live="polite">
+        <svg id="gauge" viewBox="0 0 300 170" aria-hidden="true"></svg>
+        <div class="note" id="note">–</div>
+        <div class="solfeo" id="solfeo"></div>
+        <div class="verdict" id="verdict">Tocá "Empezar" y pulsá una cuerda</div>
+        <div class="hz" id="hz"></div>
+        <div class="strings" id="strings"></div>
+        <div class="row">
+            <div class="a4"><button class="btn icon" id="a4Down" aria-label="Bajar La de referencia">−</button><span id="a4">A4 = 440</span><button class="btn icon" id="a4Up" aria-label="Subir La de referencia">+</button></div>
+            <div class="a4p"><button class="chip a4preset" data-hz="440" type="button">440 Hz</button><button class="chip a4preset" data-hz="432" type="button">432 Hz</button></div>
+            <button class="btn" id="autoBtn">🔓 Detección automática</button>
+        </div>
+        <button class="btn primary start" id="startBtn">🎤 Empezar a afinar</button>
+        <div class="err hidden" id="err"></div>
+        <p class="privacy">🔒 El sonido se analiza en tu dispositivo: no se graba ni se envía a ningún lado.</p>
+    </div>
+
+    <p class="foot">Parte de las herramientas de <a href="https://glfurlani-web.web.app/" target="_blank" rel="noopener">Germán Furlani</a>.<br><br>
+        ¿Te sirve? <a href="https://cafecito.app/glfurlani" target="_blank" rel="noopener">☕ Invitame un cafecito</a></p>
+</div>
+<div id="modalRoot"></div>
+<script>
+// ================== DETECCIÓN DE ALTURA (algoritmo YIN) ==================
+// Busca el período que más se repite en la señal. Robusto con los armónicos de guitarra y bajo.
+// buf: muestras (Float32Array), sr: frecuencia de muestreo, fmin/fmax: rango a buscar (Hz).
+// buf puede ser largo (hasta ~16384 muestras): la detección usa los últimos 4096 y la medición fina usa más en los graves.
+function detectPitch(full, sr, fmin, fmax, minRms) {
+    const buf = full.length > 4096 ? full.subarray(full.length - 4096) : full;
+    const N = buf.length;
+    // 1) volumen mínimo: si casi no hay señal, no adivinamos
+    let rms = 0; for (let i = 0; i < N; i++) rms += buf[i] * buf[i]; rms = Math.sqrt(rms / N);
+    if (rms < (minRms == null ? 0.006 : minRms)) return null;
+    const tauMin = Math.max(2, Math.floor(sr / fmax)), tauMax = Math.min(Math.floor(N / 2) - 1, Math.ceil(sr / fmin));
+    const W = N - tauMax;
+    if (W < tauMax) return null;
+    // 2) función de diferencia y 3) normalización acumulada (YIN)
+    const d = new Float32Array(tauMax + 1);
+    for (let tau = 1; tau <= tauMax; tau++) {
+        let s = 0;
+        for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + tau]; s += x * x; }
+        d[tau] = s;
+    }
+    const cm = new Float32Array(tauMax + 1); cm[0] = 1; let run = 0;
+    for (let tau = 1; tau <= tauMax; tau++) { run += d[tau]; cm[tau] = run ? d[tau] * tau / run : 1; }
+    // 4) primer mínimo por debajo del umbral (evita confundir con la octava de abajo)
+    const TH = 0.12; let tau = -1;
+    for (let t = tauMin; t <= tauMax; t++) {
+        if (cm[t] < TH) { while (t + 1 <= tauMax && cm[t + 1] < cm[t]) t++; tau = t; break; }
+    }
+    if (tau < 0) { // sin un mínimo claro: tomamos el mejor si es razonable
+        let best = tauMin; for (let t = tauMin; t <= tauMax; t++) if (cm[t] < cm[best]) best = t;
+        if (cm[best] > 0.35) return null; tau = best;
+    }
+    // 5) interpolación parabólica para precisión fina (centésimas de semitono)
+    let tf = tau;
+    if (tau > tauMin && tau < tauMax) {
+        const a = cm[tau - 1], b = cm[tau], c = cm[tau + 1], den = a - 2 * b + c;
+        if (den) tf = tau + 0.5 * (a - c) / den;
+    }
+    const f = sr / tf;
+    if (f < fmin * 0.95 || f > fmax * 1.05) return null;
+    // cuanto más grave, más audio hace falta para separar la fundamental de su 2º armónico
+    const L = Math.min(full.length, f < 70 ? 16384 : f < 150 ? 8192 : 4096);
+    return { freq: refineFundamental(full.subarray(full.length - L), sr, f), coarse: f, clarity: 1 - cm[tau], rms };
+}
+
+// Las cuerdas reales tienen armónicos un poco "estirados" hacia arriba (inarmonicidad).
+// El paso anterior promedia todos y se corre hacia agudo; acá medimos solo la fundamental,
+// buscando el pico exacto del espectro alrededor de la nota encontrada.
+let _win = null;
+function hann(N) { if (!_win || _win.length !== N) { _win = new Float32Array(N); for (let i = 0; i < N; i++) _win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1)); } return _win; }
+function magAt(x, sr, freq) {
+    const w = 2 * Math.PI * freq / sr, c = Math.cos(w), s = Math.sin(w);
+    let re = 1, im = 0, ar = 0, ai = 0;
+    for (let n = 0; n < x.length; n++) { ar += x[n] * re; ai -= x[n] * im; const t = re * c - im * s; im = re * s + im * c; re = t; }
+    return Math.hypot(ar, ai);
+}
+function peakNear(x, sr, f) {
+    let best = 0, bestC = 0; const mags = {};
+    for (let c = -40; c <= 40; c += 2) { const m = magAt(x, sr, f * Math.pow(2, c / 1200)); mags[c] = m; if (m > best) { best = m; bestC = c; } }
+    if (bestC <= -40 || bestC >= 40) return null;               // el pico no está cerca: no confiable
+    let lo = mags[bestC - 2], hi = mags[bestC + 2], mid = best, c0 = bestC;
+    for (let k = 0; k < 2; k++) {                                // afinamos el paso: 1 cent y luego 0.25
+        const st = k === 0 ? 1 : 0.25;
+        const a = magAt(x, sr, f * Math.pow(2, (c0 - st) / 1200)), b = magAt(x, sr, f * Math.pow(2, (c0 + st) / 1200));
+        if (a > mid && a >= b) { c0 -= st; hi = mid; mid = a; lo = magAt(x, sr, f * Math.pow(2, (c0 - st) / 1200)); }
+        else if (b > mid) { c0 += st; lo = mid; mid = b; hi = magAt(x, sr, f * Math.pow(2, (c0 + st) / 1200)); }
+        else { lo = a; hi = b; }
+        const den = lo - 2 * mid + hi; if (den) c0 += 0.5 * st * (lo - hi) / den;
+    }
+    return { freq: f * Math.pow(2, c0 / 1200), mag: best };
+}
+function refineFundamental(buf, sr, f) {
+    const N = buf.length, w = hann(N), x = new Float32Array(N);
+    let mean = 0; for (let i = 0; i < N; i++) mean += buf[i]; mean /= N;
+    for (let i = 0; i < N; i++) x[i] = (buf[i] - mean) * w[i];
+    const p1 = peakNear(x, sr, f), p2 = peakNear(x, sr, 2 * f);
+    // fundamental clara → usamos esa; si el micrófono casi no la capta (graves), usamos el 2º armónico
+    if (p1 && (!p2 || p1.mag > 0.12 * p2.mag)) return p1.freq;
+    if (p2) return p2.freq / 2;
+    return f;
+}
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const SOLFEO = ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
+const midiToFreq = (m, a4) => a4 * Math.pow(2, (m - 69) / 12);
+// Nota más cercana y desvío en cents (100 cents = 1 semitono)
+function noteInfo(freq, a4) {
+    const m = 12 * Math.log2(freq / a4) + 69, r = Math.round(m);
+    return { midi: r, cents: (m - r) * 100, name: NOTE_NAMES[((r % 12) + 12) % 12], octave: Math.floor(r / 12) - 1, solfeo: SOLFEO[((r % 12) + 12) % 12] };
+}
+const centsBetween = (f, target) => 1200 * Math.log2(f / target);
+
+// ================== UMBRAL DE VOLUMEN QUE SE ADAPTA A LA SALA ==================
+// Con el control automático de volumen apagado (para no alterar la altura), muchos celulares captan la
+// guitarra muy bajo. Un umbral fijo dejaba afuera esas cuerdas. Acá el umbral es "un poco más que el ruido
+// del lugar": el ruido es el nivel más bajo de los últimos ~8 s en los que NO sonaba una nota clara
+// (así una cuerda sonando no se confunde con ruido). Mientras no midió ruido, usa el umbral fijo de antes.
+// YIN no depende del volumen, así que
+// con poca señal mide igual de bien; el ruido sin altura definida lo descarta la claridad (clarity).
+function levelOf(buf, n) { const N = Math.min(n || 4096, buf.length), s0 = buf.length - N; let e = 0; for (let i = s0; i < buf.length; i++) e += buf[i] * buf[i]; return Math.sqrt(e / N); }
+function makeNoiseGate(frames) {
+    const hist = [], max = frames || 100;
+    return function (lvl, pitched) {
+        if (!pitched) { hist.push(lvl); if (hist.length > max) hist.shift(); }
+        let floor = Infinity; for (const v of hist) if (v < floor) floor = v;
+        return Math.min(0.006, Math.max(0.0008, floor * 2.5));   // nunca más exigente que el umbral fijo anterior
+    };
+}
+
+</script>
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+// ================== INSTRUMENTOS Y AFINACIONES (notas MIDI, de grave a agudo) ==================
+const INSTR = {
+    chromatic: { name: 'Cromático', range: [25, 4200] },
+    guitar: { name: 'Guitarra', range: [60, 1400], tunings: {
+        std: ['Estándar (E A D G B E)', [40, 45, 50, 55, 59, 64]],
+        dropd: ['Drop D (D A D G B E)', [38, 45, 50, 55, 59, 64]] } },
+    bass4: { name: 'Bajo 4', range: [25, 450], tunings: { std: ['Estándar (E A D G)', [28, 33, 38, 43]] } },
+    bass5: { name: 'Bajo 5', range: [25, 450], tunings: { std: ['Estándar (B E A D G)', [23, 28, 33, 38, 43]] } },
+    // Ukelele: las cuerdas van en el orden en que se ven (4ª a 1ª). La estándar es "reentrante": la 4ª (G) es aguda.
+    // El 3er dato es qué cuerda da nombre a la afinación (C en G C E A; G en el barítono).
+    ukulele: { name: 'Ukelele', range: [120, 1400], tunings: {
+        std: ['Estándar (G C E A) · G aguda', [67, 60, 64, 69], 1],
+        lowg: ['G grave (G C E A)', [55, 60, 64, 69], 1],
+        bari: ['Barítono (D G B E)', [50, 55, 59, 64], 1] } }
+};
+const NAMES_FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
+const NAMES_SHARP = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
+const SOLF_SHARP = ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'];
+const pc = m => ((m % 12) + 12) % 12;
+
+let st = { instr: 'guitar', tuning: 'std', a4: 440, shift: 0 };
+try { Object.assign(st, JSON.parse(lsGet('tuner_state') || '{}')); } catch (e) {}
+if (st.tuning === 'half') { st.tuning = 'std'; st.shift = -1; }   // la opción vieja "medio tono abajo" pasa a ser transporte −1
+st.shift = Math.max(-7, Math.min(5, parseInt(st.shift, 10) || 0));
+if (!INSTR[st.instr]) st.instr = 'guitar';
+if (INSTR[st.instr].tunings && !INSTR[st.instr].tunings[st.tuning]) st.tuning = 'std';
+st.a4 = Math.min(450, Math.max(430, parseInt(st.a4, 10) || 440));
+const save = () => lsSet('tuner_state', JSON.stringify(st));
+let lockStr = null; // cuerda elegida a mano (null = automática)
+
+// Transporte: toda la afinación sube o baja de a medio tono (ej. −3 = C♯ estándar, como afinan muchas bandas pesadas)
+const strings = () => { const i = INSTR[st.instr]; return i.tunings ? i.tunings[st.tuning][1].map(m => m + st.shift) : null; };
+// Nota que da nombre a la afinación (E en la guitarra estándar, D en Drop D, C en el ukelele)
+const rootMidi = s => { const t = INSTR[st.instr].tunings[st.tuning]; return t[2] != null ? s[t[2]] : s[0] + (st.tuning === 'dropd' ? 2 : 0); };
+const ROOT_NAME = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+// Se escribe con bemoles o sostenidos según cómo se suele llamar esa afinación (E♭ estándar, C♯ estándar, C estándar…)
+const useFlats = () => { const s = strings(); if (!s) return false; const r = ROOT_NAME[pc(rootMidi(s))]; return /♭/.test(r) || ['C', 'F', 'G'].includes(r); };
+const strName = m => (useFlats() ? NAMES_FLAT : NAMES_SHARP)[pc(m)];
+function shiftLabel() {
+    const n = st.shift, s = strings(); if (!s) return '';
+    const root = (useFlats() ? NAMES_FLAT : NAMES_SHARP)[pc(rootMidi(s))];
+    if (!n) return 'Sin transporte';
+    const amt = Math.abs(n) === 1 ? '½ tono' : Math.abs(n) % 2 === 0 ? `${Math.abs(n) / 2} tono${Math.abs(n) > 2 ? 's' : ''}` : `${Math.floor(Math.abs(n) / 2)} ½ tonos`;
+    return `${amt} ${n < 0 ? 'abajo' : 'arriba'} · ${st.tuning === 'dropd' ? 'Drop ' + strName(s[0]) : st.instr === 'ukulele' ? 'afinación en ' + root : root + ' estándar'}`;
+}
+
+// ================== PANTALLA ==================
+function renderInstr() {
+    const box = $('instr'); box.innerHTML = '';
+    Object.keys(INSTR).forEach(k => {
+        const b = el('button', 'chip' + (st.instr === k ? ' on' : ''), INSTR[k].name); b.type = 'button'; b.setAttribute('aria-pressed', String(st.instr === k));
+        b.onclick = () => { st.instr = k; st.tuning = 'std'; lockStr = null; save(); renderAll(); };
+        box.appendChild(b);
+    });
+    const tz = INSTR[st.instr].tunings;
+    $('tuningBox').classList.toggle('hidden', !tz || Object.keys(tz).length < 2);
+    const sel = $('tuning'); sel.innerHTML = '';
+    if (tz) Object.keys(tz).forEach(k => { const o = el('option', '', tz[k][0]); o.value = k; o.selected = k === st.tuning; sel.appendChild(o); });
+}
+$('tuning').onchange = e => { st.tuning = e.target.value; lockStr = null; save(); renderAll(); };
+function renderShift() {
+    const has = !!INSTR[st.instr].tunings; $('shiftBox').classList.toggle('hidden', !has); if (!has) return;
+    $('shiftLbl').textContent = shiftLabel(); $('shiftNum').textContent = st.shift > 0 ? '+' + st.shift : st.shift < 0 ? '−' + Math.abs(st.shift) : '0';
+    $('shiftDown').disabled = st.shift <= -7; $('shiftUp').disabled = st.shift >= 5;
+    $('shiftWarn').classList.toggle('hidden', st.shift <= 2);
+    $('shiftReset').classList.toggle('hidden', !st.shift);
+}
+const setShift = v => { st.shift = Math.max(-7, Math.min(5, v)); lockStr = null; save(); renderAll(); };
+$('shiftDown').onclick = () => setShift(st.shift - 1);
+$('shiftUp').onclick = () => setShift(st.shift + 1);
+$('shiftReset').onclick = () => setShift(0);
+function renderStrings() {
+    const box = $('strings'); box.innerHTML = '';
+    const s = strings(); $('autoBtn').classList.toggle('hidden', !s);
+    if (!s) return;
+    s.forEach((m, i) => {
+        const b = el('button', 'str' + (lockStr === i ? ' lock' : '')); b.type = 'button'; b.dataset.i = i;
+        b.append(strName(m)); b.appendChild(el('small', '', `${s.length - i}ª`));
+        b.setAttribute('aria-label', `Cuerda ${s.length - i}: ${strName(m)}. Tocá para fijarla y escuchar la nota`);
+        b.onclick = () => { lockStr = lockStr === i ? null : i; renderStrings(); updateAutoBtn(); if (lockStr !== null) pluck(midiToFreq(m, st.a4)); };
+        box.appendChild(b);
+    });
+    updateAutoBtn();
+}
+function updateAutoBtn() { $('autoBtn').textContent = lockStr === null ? '🔓 Detección automática' : '🔒 Cuerda fija (tocá para soltar)'; }
+$('autoBtn').onclick = () => { lockStr = null; renderStrings(); };
+function renderA4() { $('a4').textContent = `A4 = ${st.a4}`; document.querySelectorAll('.a4preset').forEach(b => { const on = +b.dataset.hz === st.a4; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }); }
+document.querySelectorAll('.a4preset').forEach(b => b.onclick = () => { st.a4 = +b.dataset.hz; save(); renderA4(); });
+$('a4Down').onclick = () => { st.a4 = Math.max(430, st.a4 - 1); save(); renderA4(); };
+$('a4Up').onclick = () => { st.a4 = Math.min(450, st.a4 + 1); save(); renderA4(); };
+
+// Medidor semicircular: −50 a +50 cents
+const G = { cx: 150, cy: 150, r: 125 };
+function arcPt(cents, r) { const a = (-90 + cents * 1.6) * Math.PI / 180; return [G.cx + r * Math.cos(a), G.cy + r * Math.sin(a)]; }
+// Colores del medidor según el modo
+const GC_DARK = { track: '#24314f', tick: '#5c6a88', label: '#8a97b3', idle: '#5c6a88' }, GC_LIGHT = { track: '#e2e8f0', tick: '#94a3b8', label: '#64748b', idle: '#94a3b8' };
+let GC = window.furlyTheme && furlyTheme.get() === 'light' ? GC_LIGHT : GC_DARK;
+function drawGauge() {
+    const g = $('gauge'); g.innerHTML = ''; const ns = 'http://www.w3.org/2000/svg';
+    const mk = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); g.appendChild(e); return e; };
+    const arc = (c0, c1, r, col, w) => { const [x0, y0] = arcPt(c0, r), [x1, y1] = arcPt(c1, r); mk('path', { d: `M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}`, stroke: col, 'stroke-width': w, fill: 'none', 'stroke-linecap': 'round' }); };
+    arc(-50, 50, G.r, GC.track, 14); arc(-5, 5, G.r, '#16a34a', 14);
+    for (let c = -50; c <= 50; c += 10) { const [x0, y0] = arcPt(c, G.r - 16), [x1, y1] = arcPt(c, G.r - (c % 50 === 0 ? 30 : 24)); mk('line', { x1: x0, y1: y0, x2: x1, y2: y1, stroke: GC.tick, 'stroke-width': 2 }); }
+    [[-50, '−50'], [0, '0'], [50, '+50']].forEach(([c, t]) => { const [x, y] = arcPt(c, G.r - 44); const tx = mk('text', { x, y: y + 4, 'text-anchor': 'middle', 'font-size': 12, fill: GC.label, 'font-weight': 700 }); tx.textContent = t; });
+    const fl = mk('text', { x: 30, y: 165, 'font-size': 12, fill: GC.label, 'font-weight': 700 }); fl.textContent = '♭ bajo';
+    const sh = mk('text', { x: 270, y: 165, 'font-size': 12, fill: GC.label, 'font-weight': 700, 'text-anchor': 'end' }); sh.textContent = 'alto ♯';
+    needle = mk('line', { x1: G.cx, y1: G.cy, x2: G.cx, y2: G.cy - G.r + 8, stroke: GC.idle, 'stroke-width': 4, 'stroke-linecap': 'round' });
+    mk('circle', { cx: G.cx, cy: G.cy, r: 7, fill: GC.label });
+}
+let needle = null, shownCents = 0, targetCents = 0;
+function setNeedle(c, color) { const [x, y] = arcPt(Math.max(-50, Math.min(50, c)), G.r - 8); needle.setAttribute('x2', x); needle.setAttribute('y2', y); needle.setAttribute('stroke', color); }
+
+// ================== MICRÓFONO Y ANÁLISIS ==================
+let ctx = null, stream = null, analyser = null, buf = null, timer = null, raf = null, wake = null;
+let hist = [], lastHeard = 0, okSince = 0;
+async function start() {
+    hideErr();
+    if (!window.isSecureContext) return showErr('El micrófono solo funciona en una página segura (https).');
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return showErr('Este navegador no permite usar el micrófono. Probá con Chrome o Safari actualizados.');
+    try {
+        // sin cancelación de eco ni supresión de ruido: alteran la altura del sonido
+        stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
+    } catch (e) {
+        if (e.name === 'NotAllowedError' || e.name === 'SecurityError') return showErr('No hay permiso para usar el micrófono. Habilitalo en la configuración del navegador para este sitio (el ícono del candado, junto a la dirección) y volvé a tocar "Empezar".');
+        if (e.name === 'NotFoundError') return showErr('No se encontró ningún micrófono.');
+        return showErr('No se pudo abrir el micrófono (' + e.name + ').');
+    }
+    ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === 'suspended') await ctx.resume();
+    const src = ctx.createMediaStreamSource(stream);
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 20;
+    analyser = ctx.createAnalyser(); analyser.fftSize = 16384; analyser.smoothingTimeConstant = 0;
+    src.connect(hp); hp.connect(analyser);
+    buf = new Float32Array(analyser.fftSize);
+    hist = []; lastHeard = 0; gate = makeNoiseGate(100); startedAt = performance.now(); peakLvl = 0;
+    timer = setInterval(analyze, 80);
+    raf = requestAnimationFrame(animate);
+    $('startBtn').textContent = '⏹ Dejar de escuchar'; $('startBtn').classList.add('on');
+    $('meter').classList.remove('idle'); setVerdict('Tocá una cuerda…', '');
+    requestWake();
+}
+function stop() {
+    clearInterval(timer); cancelAnimationFrame(raf); timer = null;
+    if (stream) stream.getTracks().forEach(t => t.stop()); stream = null;
+    if (ctx) ctx.close().catch(() => {}); ctx = null;
+    $('startBtn').textContent = '🎤 Empezar a afinar'; $('startBtn').classList.remove('on');
+    $('meter').classList.add('idle'); setVerdict('Tocá "Empezar" y pulsá una cuerda', ''); $('note').textContent = '–'; $('note').className = 'note'; $('solfeo').textContent = ''; $('hz').textContent = '';
+    setNeedle(0, GC.idle); markString(null, false);
+    releaseWake();
+}
+$('startBtn').onclick = () => timer ? stop() : start();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && timer) stop(); }); // libera el micrófono
+
+let gate = null, startedAt = 0, peakLvl = 0;
+function analyze() {
+    analyser.getFloatTimeDomainData(buf);
+    const lvl = levelOf(buf, 4096);
+    peakLvl = Math.max(peakLvl * 0.995, lvl);
+    const ss = strings(), [lo0, hi] = INSTR[st.instr].range, lo = ss ? Math.min(lo0, midiToFreq(Math.min(...ss), st.a4) * 0.85) : lo0;   // con afinaciones bajas, el piso baja
+    let p = detectPitch(buf, ctx.sampleRate, lo, hi, 0.0008);           // por debajo de 0.0008 es silencio: ni se analiza
+    const minRms = gate ? gate(lvl, !!(p && p.clarity >= 0.75)) : 0.006;  // umbral según el ruido del lugar
+    if (p && lvl < minRms) p = null;
+    const now = performance.now();
+    const needClarity = lvl < minRms * 1.5 ? 0.9 : 0.75;   // señal muy cerca del ruido: exigimos más para no marcar octavas falsas
+    if (!p || p.clarity < needClarity) { if (now - lastHeard > 1500) idleDisplay(); return; }
+    if (now - lastHeard > 300) hist = [];   // después de un silencio es otra nota: no mezclar con la anterior
+    lastHeard = now;
+    hist.push(p.freq); if (hist.length > 5) hist.shift();
+    const f = hist.slice().sort((a, b) => a - b)[Math.floor(hist.length / 2)]; // mediana: estable y sin saltos
+    show(f);
+}
+function show(f) {
+    const s = strings();
+    let target, idx = null;
+    if (s) {
+        idx = lockStr !== null ? lockStr : s.reduce((best, m, i) => Math.abs(centsBetween(f, midiToFreq(m, st.a4))) < Math.abs(centsBetween(f, midiToFreq(s[best], st.a4))) ? i : best, 0);
+        target = s[idx];
+    } else target = noteInfo(f, st.a4).midi;
+    const cents = centsBetween(f, midiToFreq(target, st.a4));
+    const near = Math.abs(cents) <= 50;
+    const shownMidi = near ? target : noteInfo(f, st.a4).midi;
+    const n = el('span'); n.textContent = s ? strName(shownMidi) : NAMES_SHARP[pc(shownMidi)];
+    const note = $('note'); note.innerHTML = ''; note.appendChild(n); note.appendChild(el('sub', '', String(Math.floor(shownMidi / 12) - 1)));
+    $('solfeo').textContent = SOLF_SHARP[pc(shownMidi)];
+    $('hz').textContent = `${f.toFixed(1)} Hz · ${cents >= 0 ? '+' : ''}${cents.toFixed(1)} cents`;
+    targetCents = Math.max(-60, Math.min(60, cents));
+    const ok = Math.abs(cents) <= 5;
+    const now = performance.now(); if (ok) { if (!okSince) okSince = now; } else okSince = 0;
+    note.className = 'note' + (ok ? ' ok' : '');
+    if (ok) setVerdict('✓ Afinada', 'ok');
+    else if (!near) setVerdict(cents < 0 ? '↑ Muy baja: subila' : '↓ Muy alta: bajala', cents < 0 ? 'up' : 'down');
+    else setVerdict(cents < 0 ? '↑ Subí un poco' : '↓ Bajá un poco', cents < 0 ? 'up' : 'down');
+    markString(idx, ok);
+}
+function markString(idx, ok) { document.querySelectorAll('.str').forEach((b, i) => { b.classList.toggle('cur', i === idx && !ok); b.classList.toggle('ok', i === idx && ok); }); }
+function idleDisplay() {
+    // si después de unos segundos casi no llega sonido, sugerimos acercar el micrófono
+    const quiet = timer && performance.now() - startedAt > 4000 && !lastHeard && peakLvl < 0.003;
+    setVerdict(quiet ? '¿No marca nada? Acercá el micrófono a la guitarra' : 'Tocá una cuerda…', ''); targetCents = 0; $('note').className = 'note'; markString(null, false); }
+function setVerdict(t, c) { const v = $('verdict'); v.textContent = t; v.className = 'verdict' + (c ? ' ' + c : ''); }
+function animate() {
+    shownCents += (targetCents - shownCents) * 0.25;
+    const a = Math.abs(shownCents);
+    setNeedle(shownCents, performance.now() - lastHeard > 1500 ? GC.idle : a <= 5 ? '#22c55e' : a <= 20 ? '#fbbf24' : '#f97316');
+    raf = requestAnimationFrame(animate);
+}
+function showErr(t) { const e = $('err'); e.textContent = t; e.classList.remove('hidden'); }
+function hideErr() { $('err').classList.add('hidden'); }
+async function requestWake() { try { if ('wakeLock' in navigator && !wake) { wake = await navigator.wakeLock.request('screen'); wake.addEventListener('release', () => { wake = null; }); } } catch (e) {} }
+function releaseWake() { if (wake) { wake.release().catch(() => {}); wake = null; } }
+
+// Nota de referencia: suma de armónicos con caída tipo cuerda pulsada (altura exacta por construcción)
+let refCtx = null;
+function refTone(freq, sr) {
+    const dur = 2.4, len = Math.floor(sr * dur), d = new Float32Array(len);
+    for (let k = 1; k <= 10; k++) {
+        const f = freq * k; if (f > sr / 2.2) break;
+        const amp = (k === 1 ? 1 : 0.9 / k) , decay = 1.4 + k * 0.9, w = 2 * Math.PI * f / sr;
+        for (let i = 0; i < len; i++) d[i] += amp * Math.sin(w * i) * Math.exp(-decay * i / sr);
+    }
+    const att = Math.floor(sr * 0.004); let peak = 0;
+    for (let i = 0; i < len; i++) { if (i < att) d[i] *= i / att; peak = Math.max(peak, Math.abs(d[i])); }
+    for (let i = 0; i < len; i++) d[i] /= peak || 1;
+    return d;
+}
+function pluck(freq) {
+    if (timer) return; // mientras escucha, no suena (se oiría a sí mismo)
+    if (!refCtx) refCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (refCtx.state === 'suspended') refCtx.resume();
+    const sr = refCtx.sampleRate, data = refTone(freq, sr), b = refCtx.createBuffer(1, data.length, sr);
+    b.getChannelData(0).set(data);
+    const s = refCtx.createBufferSource(); s.buffer = b; const g = refCtx.createGain(); g.gain.value = 0.55; s.connect(g); g.connect(refCtx.destination); s.start();
+}
+
+// ================== AYUDA ==================
+function modal(build) { closeModal(); const bg = el('div', 'modal-bg'); bg.onclick = e => { if (e.target === bg) closeModal(); }; const m = el('div', 'modal'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); build(m); bg.appendChild(m); $('modalRoot').appendChild(bg); }
+function closeModal() { $('modalRoot').innerHTML = ''; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+const TUT = [
+    { icon: '🎤', title: 'Afinador', body: ['Elegí el instrumento, tocá "Empezar a afinar" y aceptá el permiso del micrófono.', 'El sonido se analiza en tu dispositivo: no se graba ni se envía.'] },
+    { icon: '🎸', title: 'Cómo leerlo', body: ['Pulsá una cuerda y dejala sonar. La aguja va al centro y se pone verde cuando está afinada (a menos de 5 cents).', 'Si la aguja está a la izquierda, subila; si está a la derecha, bajala.'] },
+    { icon: '🔊', title: 'Cuerdas y referencia', body: ['La app detecta sola qué cuerda tocás. Si tocás un botón de cuerda, queda fija y suena la nota de referencia (con el micrófono apagado).', 'Con − / + bajás o subís toda la afinación de a medio tono (por ejemplo −3 = C♯ estándar). Abajo elegís el La de referencia: 440 Hz es el estándar, 432 Hz es otra opción.'] }
+];
+let tut = 0;
+function showTut() {
+    const s = TUT[tut], last = tut === TUT.length - 1;
+    modal(m => {
+        const top = el('div'); top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+        const dots = el('div', 'dots'); TUT.forEach((_, i) => dots.appendChild(el('span', i === tut ? 'on' : '')));
+        const skip = el('button', 'btn ghost small', 'Saltear'); skip.type = 'button'; skip.onclick = () => { lsSet('tuner_tut', '1'); closeModal(); };
+        top.append(dots, skip); m.appendChild(top);
+        m.append(el('div', 'tut-icon', s.icon), el('h3', '', s.title)); s.body.forEach(t => m.appendChild(el('p', '', t)));
+        const nav = el('div'); nav.style.cssText = 'display:flex;gap:8px;margin-top:14px;';
+        if (tut > 0) { const b = el('button', 'btn', '←'); b.type = 'button'; b.onclick = () => { tut--; showTut(); }; nav.appendChild(b); }
+        const n = el('button', 'btn primary', last ? 'Empezar' : 'Siguiente →'); n.type = 'button'; n.style.flex = '1';
+        n.onclick = () => { if (last) { lsSet('tuner_tut', '1'); closeModal(); } else { tut++; showTut(); } };
+        nav.appendChild(n); m.appendChild(nav);
+    });
+}
+$('helpBtn').onclick = () => { tut = 0; showTut(); };
+
+function renderAll() { renderInstr(); renderShift(); renderStrings(); renderA4(); if (timer) hist = []; }
+if (window.furlyTheme) { furlyTheme.mount($('headActions'), $('helpBtn')); document.addEventListener('themechange', () => { GC = furlyTheme.get() === 'light' ? GC_LIGHT : GC_DARK; drawGauge(); }); }
+drawGauge(); renderAll();
+if (!lsGet('tuner_tut')) showTut();
+})();
+
+</script>
+</body>
+</html>

@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b1120">
+<script>
+// ================== MODO CLARO / OSCURO (compartido por todas las apps) ==================
+// Va en el <head>: pone data-theme en <html> antes de dibujar la página (sin parpadeo).
+// Por defecto: oscuro (como siempre). Cada persona elige con el botón ☀️/🌙; la elección se guarda y vale para todas las apps del sitio.
+(function () {
+    var KEY = 'furly_theme';
+    function saved() { try { var v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : null; } catch (e) { return null; } }
+    var cur = saved() || 'dark', buttons = [];
+    function apply(t) {
+        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#f4f6fb' : '#0b1120');
+        buttons.forEach(paint);
+    }
+    function paint(b) { var light = cur === 'light'; b.textContent = light ? '🌙' : '☀️'; b.setAttribute('aria-label', light ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'); b.title = b.getAttribute('aria-label'); }
+    function changed() { try { document.dispatchEvent(new CustomEvent('themechange', { detail: cur })); } catch (e) {} }
+    apply(cur);
+    window.furlyTheme = {
+        get: function () { return cur; },
+        set: function (t) { if (t !== 'light' && t !== 'dark') return; cur = t; try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); changed(); },
+        toggle: function () { this.set(cur === 'light' ? 'dark' : 'light'); },
+        // Crea el botón ☀️/🌙 y lo pone antes de "ref" dentro de "parent" (o al final si no hay ref)
+        mount: function (parent, ref, cls) {
+            if (!parent) return null;
+            var b = document.createElement('button'); b.type = 'button'; b.className = cls || 'btn icon theme-btn';
+            b.addEventListener('click', function () { window.furlyTheme.toggle(); });
+            buttons.push(b); paint(b); parent.insertBefore(b, ref || null); return b;
+        }
+    };
+    // si lo cambia en otra pestaña de la misma web, se actualiza acá también
+    window.addEventListener('storage', function (e) { if (e.key === KEY && (e.newValue === 'light' || e.newValue === 'dark') && e.newValue !== cur) { cur = e.newValue; apply(cur); changed(); } });
+})();
+
+</script>
+<title>Oído en Gira</title>
+<meta name="description" content="Juego de entrenamiento auditivo: intervalos, acordes, escalas, progresiones, afinación y memoria melódica. Niveles infinitos y aleatorios.">
+<style>
+:root {
+    --bg: #0b1120; --bg2: #111a2e; --bg3: #1a2540; --line: #24314f; --line2: #334366;
+    --text: #e8edf7; --muted: #8a97b3; --dim: #5c6a88;
+    --accent: #3b82f6; --ok: #16a34a; --ok2: #22c55e; --chord: #fbbf24; --warn: #f97316; --bad: #ef4444; --pink: #f472b6; --violet: #c084fc;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+body { background: radial-gradient(1200px 600px at 50% -200px, rgba(59,130,246,.16), transparent 60%), var(--bg); min-height: 100vh; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.app { max-width: 640px; margin: 0 auto; padding: 12px 14px 30px; }
+.hidden { display: none !important; }
+.btn { min-height: 46px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line2); background: var(--bg3); font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.primary { background: linear-gradient(135deg, #3b82f6, #6366f1); border-color: transparent; color: #fff; box-shadow: 0 6px 20px rgba(59,130,246,.35); }
+.btn.gold { background: linear-gradient(135deg, #fbbf24, #f59e0b); border-color: transparent; color: #1a1200; }
+.btn.ghost { background: transparent; }
+.btn.icon { width: 46px; padding: 0; font-size: 18px; }
+.btn.big { min-height: 58px; font-size: 18px; width: 100%; }
+.btn:disabled { opacity: .45; cursor: default; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.card { background: var(--bg2); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 12px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 12px; }
+.logo { font-size: 26px; font-weight: 900; letter-spacing: -.03em; margin: 0; }
+.logo span { background: linear-gradient(90deg, #fbbf24, #f472b6, #c084fc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Perfil */
+.rank { display: flex; align-items: center; gap: 12px; }
+.rank .ic { font-size: 34px; width: 52px; height: 52px; border-radius: 16px; background: var(--bg3); display: flex; align-items: center; justify-content: center; }
+.rank b { display: block; font-size: 17px; } .rank small { color: var(--muted); font-size: 12px; }
+.xpbar { height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; margin-top: 8px; border: 1px solid var(--line); }
+.xpbar i { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #fbbf24); border-radius: 99px; transition: width .8s; }
+.menu { display: grid; gap: 10px; }
+.menu .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mini { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 10px; }
+.mini b { color: var(--text); }
+
+/* Juego */
+.hud { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; }
+.hud .score { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.hud .combo { font-size: 13px; font-weight: 900; padding: 4px 9px; border-radius: 99px; background: var(--bg3); color: var(--muted); transition: transform .2s; }
+.hud .combo.hot { background: linear-gradient(90deg, #f97316, #ef4444); color: #fff; }
+.hud .combo.pop { transform: scale(1.25); }
+.hud .lives { margin-left: auto; font-size: 18px; letter-spacing: 1px; white-space: nowrap; }
+.lvl { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.dots { display: flex; gap: 4px; margin: 8px 0 14px; }
+.dots span { flex: 1; height: 6px; border-radius: 99px; background: var(--line); }
+.dots span.ok { background: var(--ok2); } .dots span.bad { background: var(--bad); } .dots span.cur { background: var(--chord); }
+.stage { text-align: center; }
+.disc { width: 168px; height: 168px; border-radius: 50%; margin: 6px auto 12px; border: 0; position: relative; display: block;
+    background: radial-gradient(circle at 50% 50%, #fbbf24 0 17%, #111 17.5% 19%, transparent 19.5%), repeating-radial-gradient(circle at 50% 50%, #151515 0 2px, #222 2px 4px);
+    box-shadow: 0 10px 40px rgba(0,0,0,.5), 0 0 0 6px rgba(255,255,255,.04); }
+.disc::after { content: '▶'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; color: #1a1200; padding-left: 4px; }
+.disc.spin { animation: spin 1.6s linear infinite; }
+.disc.spin::after { content: '♪'; padding-left: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.prompt { font-size: 18px; font-weight: 800; line-height: 1.35; margin: 0 0 14px; min-height: 48px; }
+.typetag { display: inline-block; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 99px; background: var(--bg3); color: var(--chord); margin-bottom: 8px; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.opt { min-height: 60px; border-radius: 14px; border: 2px solid var(--line2); background: var(--bg3); font-weight: 800; font-size: 16px; padding: 6px 10px; line-height: 1.2; transition: transform .1s, background .2s, border-color .2s; }
+.opt small { display: block; font-size: 11px; color: var(--muted); font-weight: 700; margin-top: 2px; }
+.opt:active { transform: scale(.97); }
+.opt.right { background: rgba(34,197,94,.22); border-color: var(--ok2); }
+.opt.wrong { background: rgba(239,68,68,.22); border-color: var(--bad); }
+.opt:disabled { cursor: default; }
+.opt:disabled:not(.right):not(.wrong) { opacity: .5; }
+.pad { display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 8px; }
+.pad .opt { min-height: 64px; font-size: 20px; }
+.slots { display: flex; justify-content: center; gap: 8px; margin: 0 0 12px; min-height: 40px; flex-wrap: wrap; }
+.slots span { width: 40px; height: 40px; border-radius: 50%; border: 2px dashed var(--line2); display: flex; align-items: center; justify-content: center; font-weight: 900; }
+.slots span.f { border-style: solid; border-color: var(--chord); background: rgba(251,191,36,.15); }
+.slots span.ok { border-color: var(--ok2); background: rgba(34,197,94,.2); } .slots span.bad { border-color: var(--bad); background: rgba(239,68,68,.2); }
+.fb { margin-top: 14px; border-radius: 14px; padding: 12px 14px; text-align: left; font-size: 15px; line-height: 1.5; }
+.fb.ok { background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.4); }
+.fb.bad { background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.4); }
+.fb h4 { margin: 0 0 4px; font-size: 17px; }
+.fb .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.shake { animation: shake .35s; }
+@keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
+/* Pantallas de nivel */
+.venue { text-align: center; padding: 10px 0; }
+.venue .em { font-size: 64px; line-height: 1; filter: drop-shadow(0 8px 24px rgba(251,191,36,.35)); }
+.venue h2 { margin: 10px 0 2px; font-size: 26px; letter-spacing: -.02em; }
+.venue .sub { color: var(--muted); font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 12px 0; }
+.chip { padding: 6px 12px; border-radius: 99px; background: var(--bg3); border: 1px solid var(--line2); font-weight: 800; font-size: 13px; }
+.boss { display: inline-block; margin-top: 6px; padding: 4px 12px; border-radius: 99px; background: linear-gradient(90deg, #ef4444, #f97316); color: #fff; font-weight: 900; font-size: 12px; letter-spacing: .06em; }
+.stars { font-size: 40px; letter-spacing: 6px; margin: 6px 0; color: var(--chord); text-shadow: 0 0 18px rgba(251,191,36,.5); }
+.stars .off { opacity: .2; }
+.sum { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; text-align: left; max-width: 320px; margin: 12px auto; font-size: 15px; }
+.sum b { text-align: right; font-variant-numeric: tabular-nums; }
+.sum .tot { border-top: 1px solid var(--line2); padding-top: 6px; font-size: 18px; }
+.big-score { font-size: 46px; font-weight: 900; letter-spacing: -.03em; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.record { display: inline-block; padding: 4px 12px; border-radius: 99px; background: linear-gradient(90deg, #fbbf24, #f472b6); color: #1a1200; font-weight: 900; font-size: 13px; animation: pulse 1s infinite alternate; }
+@keyframes pulse { to { transform: scale(1.08); } }
+.seg { display: flex; background: var(--bg); border: 1px solid var(--line2); border-radius: 12px; padding: 3px; gap: 3px; flex-wrap: wrap; }
+.seg button { flex: 1; min-height: 42px; border: 0; border-radius: 9px; background: transparent; font-weight: 800; font-size: 14px; color: var(--muted); }
+.seg button.on { background: var(--bg3); color: var(--text); box-shadow: 0 0 0 1px var(--line2); }
+.tgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.tgrid button { min-height: 56px; border-radius: 14px; border: 2px solid var(--line2); background: var(--bg3); font-weight: 800; }
+.tgrid button.on { border-color: var(--accent); background: rgba(59,130,246,.18); }
+.statrow { display: grid; grid-template-columns: 1fr 120px 46px; gap: 8px; align-items: center; font-size: 14px; margin: 6px 0; }
+.statrow .bar { height: 10px; background: var(--bg); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
+.statrow .bar i { display: block; height: 100%; border-radius: 99px; }
+.ach { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ach .i { font-size: 26px; text-align: center; } .ach.off { opacity: .35; filter: grayscale(1); }
+.ach b { display: block; font-size: 15px; } .ach small { color: var(--muted); }
+
+.float-pts { position: fixed; z-index: 150; font-weight: 900; font-size: 24px; color: var(--ok2); pointer-events: none; transform: translate(-50%, -50%); animation: floatUp 1s ease-out forwards; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+@keyframes floatUp { to { transform: translate(-50%, -140%); opacity: 0; } }
+#toasts { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 160; display: grid; gap: 8px; width: min(92vw, 420px); }
+.toast { color: #fff; background: linear-gradient(135deg, #1e293b, #312e81); border: 1px solid #6366f1; border-radius: 14px; padding: 12px 14px; font-weight: 800; box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: tin .3s; }
+.toast.out { opacity: 0; transform: translateY(-10px); transition: .4s; }
+@keyframes tin { from { opacity: 0; transform: translateY(-10px); } }
+.foot { margin-top: 24px; text-align: center; font-size: 13px; color: var(--dim); }
+.foot a { color: var(--chord); }
+.modal-bg { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { background: var(--bg2); border: 1px solid var(--line2); border-radius: 18px; width: 100%; max-width: 460px; padding: 18px; max-height: 88vh; overflow-y: auto; }
+.modal h3 { margin: 0 0 10px; font-size: 21px; }
+.modal p { color: var(--text2); font-size: 15px; line-height: 1.55; margin: 0 0 10px; }
+.tdots { display: flex; gap: 6px; } .tdots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line2); } .tdots span.on { background: var(--accent); }
+.tut-icon { font-size: 40px; margin: 10px 0 4px; }
+.kbd { font-size: 12px; color: var(--dim); text-align: center; margin-top: 12px; }
+@media (max-width: 380px) { .opt { font-size: 15px; } .disc { width: 148px; height: 148px; } .hud .score { font-size: 22px; } }
+@media (hover: none) { .kbd { display: none; } }
+/* ---- Modo claro (las variables oscuras de arriba se redefinen) ---- */
+:root { --text2: #cbd5e1; --badtxt: #fca5a5; --card-grad: linear-gradient(180deg, #17223b, #111a2e); --hoverline: #46598a; --shadow: rgba(0,0,0,.5); }
+:root[data-theme="light"] {
+    --bg: #f4f6fb; --bg2: #ffffff; --bg3: #eef2f8; --line: #e2e8f0; --line2: #cbd5e1;
+    --text: #0f172a; --text2: #334155; --muted: #5b6780; --dim: #7c879c;
+    --accent: #2563eb; --ok: #16a34a; --ok2: #15803d; --chord: #b45309; --warn: #c2410c;
+    --badtxt: #b91c1c; --card-grad: linear-gradient(180deg, #ffffff, #f3f6fb); --hoverline: #94a3b8; --shadow: rgba(15,23,42,.18);
+}
+.theme-btn { font-size: 18px; }
+.head-actions { display: flex; gap: 8px; align-items: center; }
+</style>
+</head>
+<body>
+<div class="app">
+    <div class="head">
+        <h1 class="logo">Oído en <span>Gira</span></h1>
+        <div style="display:flex; gap:8px;">
+            <button class="btn icon hidden" id="quitBtn" aria-label="Salir al menú">✕</button>
+            <button class="btn icon" id="helpBtn" aria-label="Cómo se juega">?</button>
+        </div>
+    </div>
+
+    <!-- MENÚ -->
+    <section id="scrHome">
+        <div class="card">
+            <div class="rank"><div class="ic" id="rkIcon">🎒</div><div style="flex:1;"><small>Tu rango de músico</small><b id="rkName">Aprendiz</b><div class="xpbar"><i id="rkBar" style="width:0%"></i></div><small id="rkNext"></small></div></div>
+        </div>
+        <div class="menu">
+            <button class="btn primary big" id="startBtn">🚐 Salir de gira</button>
+            <button class="btn big hidden" id="contBtn"></button>
+            <button class="btn gold big" id="dailyBtn">📅 Desafío del día</button>
+            <div class="row2">
+                <button class="btn" id="practiceBtn">🎯 Práctica</button>
+                <button class="btn" id="statsBtn">📊 Tu oído</button>
+            </div>
+            <button class="btn" id="achBtn">🏅 Logros <span class="muted small" id="achCount"></span></button>
+        </div>
+        <div class="mini"><span>Récord de gira: <b id="bestScore">0</b></span><span>Nivel más alto: <b id="bestLevel">0</b></span><span>Hoy: <b id="dailyInfo">—</b></span></div>
+    </section>
+
+    <!-- PRESENTACIÓN DEL NIVEL -->
+    <section id="scrIntro" class="hidden">
+        <div class="card venue">
+            <div class="em" id="vIcon">🥁</div>
+            <h2 id="vName"></h2>
+            <div class="sub" id="vLevel"></div>
+            <div id="vBoss" class="boss hidden">🎤 SHOW DE CIERRE · PUNTOS ×2</div>
+            <div class="chips" id="vTypes"></div>
+            <p class="muted small" id="vTip" style="margin:0 0 14px;"></p>
+            <button class="btn primary big" id="goBtn">¡A tocar!</button>
+        </div>
+    </section>
+
+    <!-- JUEGO -->
+    <section id="scrPlay" class="hidden">
+        <div class="hud"><div class="score" id="hScore">0</div><div class="combo" id="hCombo">×1</div><div class="lives" id="hLives"></div></div>
+        <div class="lvl"><span id="hLevel"></span><span id="hQ"></span></div>
+        <div class="dots" id="hDots"></div>
+        <div class="card stage" id="stage">
+            <span class="typetag" id="qType"></span>
+            <button class="disc" id="disc" aria-label="Escuchar de nuevo"></button>
+            <p class="prompt" id="qPrompt" aria-live="polite"></p>
+            <div class="slots hidden" id="slots"></div>
+            <div class="opts" id="opts"></div>
+            <div id="fb" aria-live="polite"></div>
+        </div>
+        <p class="kbd">Teclado: 1–6 para responder · espacio para volver a escuchar · Enter para seguir</p>
+    </section>
+
+    <!-- FIN DE NIVEL -->
+    <section id="scrEnd" class="hidden">
+        <div class="card venue">
+            <div class="stars" id="eStars"></div>
+            <h2 id="eTitle"></h2>
+            <div class="sum" id="eSum"></div>
+            <div id="eNext" class="muted small" style="margin-bottom:12px;"></div>
+            <button class="btn primary big" id="nextLvlBtn">Siguiente nivel →</button>
+        </div>
+    </section>
+
+    <!-- FIN DE PARTIDA -->
+    <section id="scrOver" class="hidden">
+        <div class="card venue">
+            <div class="em" id="oIcon">🎸</div>
+            <h2 id="oTitle"></h2>
+            <div class="big-score" id="oScore">0</div>
+            <div id="oRecord"></div>
+            <div class="sum" id="oSum"></div>
+            <div id="oRank" style="margin:6px 0 14px;"></div>
+            <div class="menu"><button class="btn primary big" id="againBtn">🔁 Jugar de nuevo</button><button class="btn" id="homeBtn">Menú</button></div>
+        </div>
+    </section>
+
+    <!-- PRÁCTICA -->
+    <section id="scrPractice" class="hidden">
+        <div class="card">
+            <h2 style="margin:0 0 6px;">🎯 Práctica libre</h2>
+            <p class="muted small" style="margin:0;">Sin vidas, a tu ritmo. Elegí qué entrenar y la dificultad.</p>
+            <div class="tgrid" id="pTypes"></div>
+            <div class="seg" id="pDiff"><button data-v="1">Fácil</button><button data-v="5">Medio</button><button data-v="10">Difícil</button><button data-v="16">Experto</button></div>
+            <button class="btn primary big" id="pGo" style="margin-top:12px;">Empezar</button>
+        </div>
+    </section>
+
+    <p class="foot">Un juego de <a href="https://glfurlani-web.web.app/" target="_blank" rel="noopener">Germán Furlani</a>.<br><br>
+        ¿Te divierte? <a href="https://cafecito.app/glfurlani" target="_blank" rel="noopener">☕ Invitame un cafecito</a></p>
+</div>
+<div id="modalRoot"></div>
+<script>
+// ================== SONIDO DE GUITARRA (cuerda pulsada + caja de resonancia) ==================
+// 1) La cuerda: Karplus-Strong afinado (la parte fraccionaria del período se corrige con un pasa-todo).
+// 2) El punto de púa: se pulsa a ~1/8 del puente, eso apaga algunos armónicos y da el timbre de guitarra.
+// 3) La caja: las resonancias de la madera y del aire se agregan con una respuesta al impulso (ConvolverNode).
+function renderPluck(freq, sr, dur, bright, pickPos) {
+    const P = sr / freq; let L = Math.floor(P - 0.5), d = P - 0.5 - L;
+    if (d < 0.1) { L -= 1; d += 1; }
+    const C = (1 - d) / (1 + d), line = new Float32Array(L), out = new Float32Array(Math.floor(sr * dur));
+    // excitación: ruido suavizado según la fuerza del ataque
+    let lp = 0; const k = bright == null ? 0.5 : bright;
+    const exc = new Float32Array(L);
+    for (let i = 0; i < L; i++) { const r = Math.random() * 2 - 1; lp += k * (r - lp); exc[i] = lp; }
+    // punto de púa: filtro peine sobre la excitación (no cambia la afinación)
+    const M = Math.max(1, Math.round((pickPos == null ? 0.13 : pickPos) * L));
+    for (let i = 0; i < L; i++) line[i] = exc[i] - exc[(i - M + L) % L];
+    let mean = 0; for (let i = 0; i < L; i++) mean += line[i]; mean /= L; for (let i = 0; i < L; i++) line[i] -= mean;
+    // las cuerdas graves suenan más tiempo que las agudas
+    const t60 = Math.max(1.3, 3.6 - freq / 380), decay = Math.pow(0.001, 1 / (freq * t60));
+    let idx = 0, prev = 0, ax = 0, ay = 0, peak = 0;
+    for (let n = 0; n < out.length; n++) {
+        const x = line[idx];
+        const avg = (0.5 * x + 0.5 * prev) * decay; prev = x;
+        const y = C * avg + ax - C * ay; ax = avg; ay = y;
+        line[idx] = y; out[n] = x; idx = idx + 1 === L ? 0 : idx + 1;
+        const a = Math.abs(x); if (a > peak) peak = a;
+    }
+    if (peak > 0) for (let n = 0; n < out.length; n++) out[n] /= peak;
+    const att = Math.floor(sr * 0.002); for (let n = 0; n < att; n++) out[n] *= n / att;           // sin "clic" al empezar
+    const fade = Math.floor(sr * 0.06); for (let n = 0; n < fade; n++) out[out.length - 1 - n] *= n / fade;
+    return out;
+}
+// Respuesta al impulso de una caja de guitarra acústica: resonancia del aire (~100 Hz), de la tapa y un poco de sala
+function bodyImpulse(sr) {
+    const len = Math.floor(sr * 0.9), ir = new Float32Array(len);
+    const modes = [[98, 0.07, 1.0], [196, 0.05, 0.8], [275, 0.04, 0.5], [390, 0.03, 0.45], [530, 0.025, 0.35], [790, 0.018, 0.25], [1150, 0.012, 0.18], [2400, 0.006, 0.1]];
+    ir[0] = 1;
+    modes.forEach(([f, tau, a]) => { const w = 2 * Math.PI * f / sr, n1 = Math.min(len, Math.floor(sr * tau * 7)); for (let n = 0; n < n1; n++) ir[n] += 0.12 * a * Math.exp(-n / (tau * sr)) * Math.sin(w * n); });
+    let lp = 0; for (let n = 0; n < len; n++) { lp += 0.25 * ((Math.random() * 2 - 1) - lp); ir[n] += 0.05 * lp * Math.exp(-n / (0.28 * sr)); } // sala chica
+    return ir;
+}
+// Salida de guitarra para Web Audio: lo que se conecte a .input suena con la caja y un poco de sala
+function makeGuitarOut(ctx) {
+    const input = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain(), conv = ctx.createConvolver();
+    const ir = bodyImpulse(ctx.sampleRate), b = ctx.createBuffer(1, ir.length, ctx.sampleRate); b.getChannelData(0).set(ir); conv.buffer = b;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.5;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.2;
+    dry.gain.value = 0.55; wet.gain.value = 0.75;
+    input.connect(dry); input.connect(conv); conv.connect(wet);
+    dry.connect(hp); wet.connect(hp); hp.connect(lp); lp.connect(comp); comp.connect(ctx.destination);
+    return { input };
+}
+
+</script>
+<script>
+// ================== NÚCLEO DE LOS JUEGOS (compartido por "Oído en Gira" y "Luciérnagas") ==================
+// Azar (con semilla para el desafío del día), perfil de músico (experiencia y rango, compartido entre juegos),
+// logros, sonido de guitarra y efectos visuales. Sin dependencias externas.
+
+// ---------- Azar ----------
+function mulberry32(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function makeRng(seed) {
+    const r = mulberry32(seed == null ? (Math.random() * 4294967296) >>> 0 : seed);
+    const R = {
+        next: r,
+        int: (a, b) => a + Math.floor(r() * (b - a + 1)),          // entero entre a y b, inclusive
+        pick: arr => arr[Math.floor(r() * arr.length)],
+        chance: p => r() < p,
+        shuffle: arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; },
+        sample: (arr, n) => R.shuffle(arr).slice(0, n),
+        weighted: items => { const tot = items.reduce((s, x) => s + x[1], 0); let k = r() * tot; for (const [v, w] of items) { if ((k -= w) < 0) return v; } return items[items.length - 1][0]; }
+    };
+    return R;
+}
+// Semilla del día (hora de Argentina): todos juegan el mismo desafío ese día
+function todayKey() { const d = new Date(Date.now() - 3 * 3600 * 1000); return d.toISOString().slice(0, 10); }
+function seedFrom(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+// ---------- Guardado ----------
+const store = {
+    get(k, def) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch (e) { return def; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+// ---------- Perfil de músico: la experiencia se suma desde los dos juegos ----------
+const RANKS = [
+    [0, 'Aprendiz', '🎒'], [300, 'Músico de sala de ensayo', '🎸'], [1000, 'Músico de bar', '🍺'], [2500, 'Músico de sesión', '🎧'],
+    [5000, 'Músico de gira', '🚐'], [9000, 'Primera figura', '⭐'], [15000, 'Leyenda del under', '🔥'], [25000, 'Leyenda', '👑'], [40000, 'Mito viviente', '🌌']
+];
+function profile() { const p = store.get('furly_musico', null); return p && typeof p.xp === 'number' && p.xp >= 0 ? p : { xp: 0 }; }
+function rankFor(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][0]) i = k; const cur = RANKS[i], nxt = RANKS[i + 1]; return { i, name: cur[1], icon: cur[2], from: cur[0], to: nxt ? nxt[0] : null, next: nxt ? nxt[1] : null, pct: nxt ? (xp - cur[0]) / (nxt[0] - cur[0]) : 1 }; }
+function addXp(n) { const p = profile(), before = rankFor(p.xp).i; p.xp = Math.max(0, Math.round(p.xp + n)); store.set('furly_musico', p); const r = rankFor(p.xp); return { xp: p.xp, rank: r, rankUp: r.i > before }; }
+
+// ---------- Sonido ----------
+const Snd = (() => {
+    let ctx = null, acoustic = null, electric = null, sfxOut = null;
+    const cache = new Map(), active = [];
+    function ac() {
+        if (!ctx) {
+            ctx = new (window.AudioContext || window.webkitAudioContext)();
+            acoustic = makeGuitarOut(ctx);
+            // "eléctrica limpia": sin caja, un poco más brillante
+            const g = ctx.createGain(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500; g.gain.value = 0.8;
+            g.connect(lp); lp.connect(ctx.destination); electric = { input: g };
+            sfxOut = ctx.createGain(); sfxOut.gain.value = 0.18; sfxOut.connect(ctx.destination);
+        }
+        if (ctx.state === 'suspended') ctx.resume();
+        return ctx;
+    }
+    function buf(freq, tone) {
+        const key = freq.toFixed(3) + tone;
+        if (cache.has(key)) return cache.get(key);
+        const c = ac(), d = renderPluck(freq, c.sampleRate, 2.8, tone === 'electric' ? 0.62 : 0.42, tone === 'electric' ? 0.2 : 0.13);
+        const b = c.createBuffer(1, d.length, c.sampleRate); b.getChannelData(0).set(d);
+        if (cache.size > 220) cache.delete(cache.keys().next().value);
+        cache.set(key, b); return b;
+    }
+    // una nota: midi (puede tener decimales para "desafinar"), cuándo (segundos desde ahora), duración, volumen, timbre
+    function note(midi, when, dur, vel, tone) {
+        const c = ac(), t = c.currentTime + 0.03 + (when || 0), s = c.createBufferSource(), g = c.createGain();
+        s.buffer = buf(440 * Math.pow(2, (midi - 69) / 12), tone || 'acoustic');
+        const v = vel == null ? 0.5 : vel, d = dur || 1.6;
+        g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + d); g.gain.linearRampToValueAtTime(0.0001, t + d + 0.12);
+        s.connect(g); g.connect((tone === 'electric' ? electric : acoustic).input); s.start(t); s.stop(t + d + 0.15);
+        active.push(s); return t;
+    }
+    function chord(midis, when, dur, tone, spread) { midis.forEach((m, i) => note(m, (when || 0) + i * (spread == null ? 0.018 : spread), dur, 0.5 / Math.sqrt(midis.length) + 0.12, tone)); }
+    function stop() { active.splice(0).forEach(s => { try { s.stop(); } catch (e) {} }); }
+    // efectos cortos (acierto, error, subir de nivel): suaves, para no cansar
+    function blip(freqs, type, len) {
+        const c = ac(), t0 = c.currentTime + 0.01;
+        freqs.forEach((f, i) => {
+            const o = c.createOscillator(), g = c.createGain(), t = t0 + i * (len * 0.6);
+            o.type = type; o.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+            o.connect(g); g.connect(sfxOut); o.start(t); o.stop(t + len + 0.02);
+        });
+    }
+    const sfx = {
+        ok: () => blip([880, 1318.5], 'sine', 0.14),
+        bad: () => blip([196, 155.6], 'triangle', 0.2),
+        level: () => blip([523.3, 659.3, 784, 1046.5], 'sine', 0.16),
+        combo: () => blip([1046.5, 1568], 'sine', 0.1)
+    };
+    return { ac, note, chord, stop, sfx, now: () => (ctx ? ctx.currentTime : 0) };
+})();
+
+// ---------- Efectos visuales ----------
+function confetti(n) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cv = document.createElement('canvas'), W = window.innerWidth, H = window.innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:200';
+    document.body.appendChild(cv); const g = cv.getContext('2d'); g.scale(dpr, dpr);
+    const cols = ['#fbbf24', '#22c55e', '#3b82f6', '#f472b6', '#c084fc', '#fb923c'];
+    const ps = Array.from({ length: n || 90 }, () => ({ x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.35, vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 9 - 3, r: Math.random() * 6 + 3, c: cols[Math.floor(Math.random() * cols.length)], a: Math.random() * 6, va: (Math.random() - 0.5) * 0.3 }));
+    let f = 0;
+    (function step() {
+        g.clearRect(0, 0, W, H);
+        ps.forEach(p => { p.vy += 0.22; p.x += p.vx; p.y += p.vy; p.a += p.va; g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.c; g.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); g.restore(); });
+        if (++f < 120) requestAnimationFrame(step); else cv.remove();
+    })();
+}
+function floatText(x, y, text, color) {
+    const d = document.createElement('div'); d.className = 'float-pts'; d.textContent = text; d.style.left = x + 'px'; d.style.top = y + 'px'; if (color) d.style.color = color;
+    document.body.appendChild(d); setTimeout(() => d.remove(), 1000);
+}
+function toast(html, ms) {
+    let box = document.getElementById('toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+    const t = document.createElement('div'); t.className = 'toast'; t.textContent = html; box.appendChild(t);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, ms || 2600);
+}
+
+// ---------- Logros ----------
+// defs: [{id, icon, name, desc}]. Devuelve los nuevos para mostrarlos.
+function makeAchievements(key, defs) {
+    const got = new Set(store.get(key, []));
+    return {
+        defs, has: id => got.has(id),
+        unlock(id) { if (got.has(id) || !defs.some(d => d.id === id)) return null; got.add(id); store.set(key, [...got]); const d = defs.find(x => x.id === id); toast(`${d.icon} ¡Logro! ${d.name}`, 3200); return d; },
+        count: () => got.size
+    };
+}
+
+
+</script>
+<script>
+// ================== OÍDO EN GIRA: generador de niveles y preguntas (sin pantalla, se prueba aparte) ==================
+// Cada pregunta: { type, prompt, opts:[{id,label,sub}], answer, play:[eventos], points, explain, stat, sig }
+// Eventos de sonido: { at (s), midis:[...], dur, kind: 'note'|'chord', tone }
+
+const NOTE_ES = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+const noteEs = m => NOTE_ES[((Math.round(m) % 12) + 12) % 12];
+
+// Intervalos, en el orden en que se van habilitando (de los más fáciles de distinguir a los más difíciles)
+const INTERVALS = [
+    { id: 'P8', s: 12, name: 'Octava', ab: '8ª', ref: 'Suena como la misma nota, más aguda. Referencia: "Somewhere Over the Rainbow" (las dos primeras notas).' },
+    { id: 'P5', s: 7, name: 'Quinta justa', ab: '5ª J', ref: 'Abierta, "vacía", muy estable: es el power chord. Referencia: el tema principal de Star Wars.' },
+    { id: 'M3', s: 4, name: 'Tercera mayor', ab: '3ª M', ref: 'Luminosa, alegre: las dos primeras notas de un acorde mayor. Referencia: "When the Saints Go Marching In".' },
+    { id: 'm3', s: 3, name: 'Tercera menor', ab: '3ª m', ref: 'Más oscura que la mayor: la base del acorde menor. Referencia: las dos primeras notas del riff de "Smoke on the Water".' },
+    { id: 'P4', s: 5, name: 'Cuarta justa', ab: '4ª J', ref: 'Suena a "llamado", a comienzo de algo. Referencia: la marcha nupcial ("Here Comes the Bride").' },
+    { id: 'M2', s: 2, name: 'Segunda mayor', ab: '2ª M', ref: 'Un paso de escala, un tono. Referencia: "Cumpleaños feliz" (de la 2ª a la 3ª nota).' },
+    { id: 'M6', s: 9, name: 'Sexta mayor', ab: '6ª M', ref: 'Amplia y dulce. Referencia: "My Bonnie Lies Over the Ocean".' },
+    { id: 'm2', s: 1, name: 'Segunda menor', ab: '2ª m', ref: 'El semitono: tensión pura. Referencia: el tema de "Tiburón".' },
+    { id: 'm7', s: 10, name: 'Séptima menor', ab: '7ª m', ref: 'Tensa pero "bluesera": es la 7ª de un acorde de dominante. Referencia: "Somewhere" (West Side Story).' },
+    { id: 'm6', s: 8, name: 'Sexta menor', ab: '6ª m', ref: 'Amplia y melancólica. Referencia: "Love Story" ("Where Do I Begin").' },
+    { id: 'M7', s: 11, name: 'Séptima mayor', ab: '7ª M', ref: 'Una octava a la que le falta un semitono: casi llega, muy tensa.' },
+    { id: 'TT', s: 6, name: 'Tritono', ab: 'TT', ref: 'El intervalo más inestable: divide la octava a la mitad. Referencia: "Maria" (West Side Story).' }
+];
+const CHORDS = [
+    { id: 'maj', iv: [0, 4, 7], name: 'Mayor', ex: 'Alegre y estable (1 – 3 – 5).' },
+    { id: 'min', iv: [0, 3, 7], name: 'Menor', ex: 'Melancólico: la 3ª está medio tono más abajo (1 – ♭3 – 5).' },
+    { id: 'dim', iv: [0, 3, 6], name: 'Disminuido', ex: 'Tenso y "de suspenso": dos terceras menores (1 – ♭3 – ♭5).' },
+    { id: 'aug', iv: [0, 4, 8], name: 'Aumentado', ex: 'Flotante, como si siguiera subiendo: dos terceras mayores (1 – 3 – ♯5).' },
+    { id: '7', iv: [0, 4, 7, 10], name: 'Séptima (dominante)', ex: 'Mayor con tensión que pide resolver: el sonido del blues (1 – 3 – 5 – ♭7).' },
+    { id: 'maj7', iv: [0, 4, 7, 11], name: 'Séptima mayor', ex: 'Suave, "jazzero" o de bossa (1 – 3 – 5 – 7).' },
+    { id: 'm7', iv: [0, 3, 7, 10], name: 'Menor séptima', ex: 'Menor relajado, muy usado en funk y soul (1 – ♭3 – 5 – ♭7).' },
+    { id: 'sus4', iv: [0, 5, 7], name: 'Sus4', ex: 'Sin 3ª: suspendido, pide volver al mayor (1 – 4 – 5).' },
+    { id: 'm7b5', iv: [0, 3, 6, 10], name: 'Semidisminuido', ex: 'El ii de una tonalidad menor: oscuro e inestable (1 – ♭3 – ♭5 – ♭7).' },
+    { id: 'dim7', iv: [0, 3, 6, 9], name: 'Disminuido séptima', ex: 'Todo terceras menores: dramático, de película muda (1 – ♭3 – ♭5 – 𝄫7).' },
+    { id: 'sus2', iv: [0, 2, 7], name: 'Sus2', ex: 'Abierto y ambiguo, ni mayor ni menor (1 – 2 – 5).' },
+    { id: '6', iv: [0, 4, 7, 9], name: 'Sexta', ex: 'Mayor con sabor retro o de bossa (1 – 3 – 5 – 6).' }
+];
+const SCALES_G = [
+    { id: 'major', s: [0, 2, 4, 5, 7, 9, 11], name: 'Mayor', ex: 'La escala "base": alegre y resuelta.' },
+    { id: 'minor', s: [0, 2, 3, 5, 7, 8, 10], name: 'Menor natural', ex: 'Triste: ♭3, ♭6 y ♭7.' },
+    { id: 'pmin', s: [0, 3, 5, 7, 10], name: 'Pentatónica menor', ex: 'Cinco notas, sin semitonos: el rock y el blues.' },
+    { id: 'pmaj', s: [0, 2, 4, 7, 9], name: 'Pentatónica mayor', ex: 'Cinco notas luminosas: country, folk, pop.' },
+    { id: 'harm', s: [0, 2, 3, 5, 7, 8, 11], name: 'Menor armónica', ex: 'Menor con 7ª mayor: ese salto "árabe" o flamenco entre la ♭6 y la 7.' },
+    { id: 'blues', s: [0, 3, 5, 6, 7, 10], name: 'Blues', ex: 'Pentatónica menor + la ♭5 ("blue note").' },
+    { id: 'dorian', s: [0, 2, 3, 5, 7, 9, 10], name: 'Dórico', ex: 'Menor con la 6ª mayor: más luminoso que el menor natural.' },
+    { id: 'mixo', s: [0, 2, 4, 5, 7, 9, 10], name: 'Mixolidio', ex: 'Mayor con la 7ª menor: rockero.' },
+    { id: 'lydian', s: [0, 2, 4, 6, 7, 9, 11], name: 'Lidio', ex: 'Mayor con la 4ª aumentada: flotante, de película.' },
+    { id: 'phryg', s: [0, 1, 3, 5, 7, 8, 10], name: 'Frigio', ex: 'Menor con la 2ª menor: el sonido "español".' },
+    { id: 'melodic', s: [0, 2, 3, 5, 7, 9, 11], name: 'Menor melódica', ex: 'Menor con 6ª y 7ª mayores: el menor del jazz.' },
+    { id: 'locrian', s: [0, 1, 3, 5, 6, 8, 10], name: 'Locrio', ex: 'El más inestable: 2ª menor y 5ª disminuida.' }
+];
+const DEG_CH = { I: [0, 'maj'], ii: [2, 'min'], iii: [4, 'min'], IV: [5, 'maj'], V: [7, 'maj'], vi: [9, 'min'], '♭VII': [10, 'maj'], i: [0, 'min'], iv: [5, 'min'], VI: [8, 'maj'], VII: [10, 'maj'], '♭III': [3, 'maj'], V7: [7, '7'] };
+const PROGS = [
+    { id: 'p1', seq: ['I', 'IV', 'V', 'I'], ex: 'La cadencia más clásica: tónica, subdominante, dominante y vuelta a casa.' },
+    { id: 'p2', seq: ['I', 'V', 'vi', 'IV'], ex: 'La progresión del pop: miles de canciones la usan.' },
+    { id: 'p3', seq: ['ii', 'V', 'I'], ex: 'El ii – V – I: el corazón del jazz.' },
+    { id: 'p4', seq: ['I', 'vi', 'IV', 'V'], ex: 'La progresión "de los 50" (doo-wop).' },
+    { id: 'p5', seq: ['i', 'iv', 'V', 'i'], ex: 'Cadencia en menor, con el V mayor (menor armónica).' },
+    { id: 'p6', seq: ['i', 'VII', 'VI', 'V'], ex: 'La cadencia andaluza: bajando hasta el V, flamenco puro.' },
+    { id: 'p7', seq: ['I', '♭VII', 'IV', 'I'], ex: 'Con el ♭VII prestado: sonido rockero.' },
+    { id: 'p8', seq: ['vi', 'IV', 'I', 'V'], ex: 'La del pop, pero arrancando en el menor: más melancólica.' },
+    { id: 'p9', seq: ['I', 'IV', 'I', 'V7'], ex: 'Movimiento de blues: I y IV que van y vienen, y el V7 que vuelve.' },
+    { id: 'p10', seq: ['I', 'iii', 'IV', 'V'], ex: 'El iii suaviza el camino de la tónica al IV.' }
+];
+const ECHO_DEG = { 1: 0, 2: 2, 3: 4, 4: 5, 5: 7, 6: 9, 7: 11, 8: 12, '♭3': 3, '♭7': 10 };
+const ECHO_POOLS = [['1', '3', '5'], ['1', '2', '3', '5'], ['1', '2', '3', '4', '5'], ['1', '2', '3', '5', '6'], ['1', '2', '3', '4', '5', '6', '7'], ['1', '2', '3', '4', '5', '6', '7', '8'], ['1', '2', '♭3', '3', '4', '5', '6', '♭7', '7', '8']];
+
+const TYPES = {
+    dir: { name: '¿Sube o baja?', icon: '↕️', from: 0, until: 9, base: 60 },
+    int: { name: 'Intervalos', icon: '📏', from: 0, base: 100 },
+    chord: { name: 'Acordes', icon: '🎸', from: 0, base: 100 },
+    echo: { name: 'Eco', icon: '🔁', from: 0, base: 40 },
+    tune: { name: '¿Afinado?', icon: '🎚️', from: 2, base: 90 },
+    scale: { name: 'Escalas', icon: '🪜', from: 3, base: 120 },
+    prog: { name: 'Progresiones', icon: '🔗', from: 5, base: 130 }
+};
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const toneFor = (R, d) => d < 5 ? 'acoustic' : R.pick(['acoustic', 'acoustic', 'electric']);
+const ptsFor = (type, d, mult) => Math.round(TYPES[type].base * (mult || 1) * (1 + d * 0.06));
+
+const GEN = {
+    dir(R, d) {
+        const size = clamp(12 - Math.floor(d * 1.6) + R.int(-1, 1), 1, 12), root = R.int(50, 64), canSame = d >= 3;
+        const ans = canSame && R.chance(0.18) ? 'same' : R.pick(['up', 'down']);
+        const a = ans === 'down' ? root + size : root, b = ans === 'up' ? root + size : ans === 'down' ? root : root;
+        const tone = toneFor(R, d), opts = [{ id: 'up', label: '⬆ Sube' }, { id: 'down', label: '⬇ Baja' }];
+        if (canSame) opts.splice(1, 0, { id: 'same', label: '＝ Igual' });
+        const iv = INTERVALS.find(x => x.s === size);
+        return { type: 'dir', prompt: canSame ? '¿La segunda nota sube, baja o es igual?' : '¿La segunda nota sube o baja?', opts, answer: ans, points: ptsFor('dir', d),
+            play: [{ at: 0, midis: [a], dur: 1.0, tone }, { at: 0.95, midis: [b], dur: 1.2, tone }], stat: 'dir',
+            explain: ans === 'same' ? `Las dos eran ${noteEs(a)}.` : `De ${noteEs(a)} a ${noteEs(b)}: ${ans === 'up' ? 'subió' : 'bajó'} ${iv ? 'una ' + iv.name.toLowerCase() : size + ' semitonos'}.`, sig: `dir${a}-${b}` };
+    },
+    int(R, d) {
+        const pool = INTERVALS.slice(0, clamp(3 + Math.floor(d / 1.5), 3, 12)), target = R.pick(pool);
+        const mode = d < 4 ? 'asc' : d < 7 ? R.pick(['asc', 'asc', 'desc']) : R.weighted([['asc', 2], ['desc', 1.5], ['harm', 1.2]]);
+        const nOpts = Math.min(pool.length, 3 + Math.floor(d / 4), 6);
+        const opts = R.shuffle([target].concat(R.sample(pool.filter(x => x !== target), nOpts - 1))).map(x => ({ id: x.id, label: x.name, sub: x.ab }));
+        const low = R.int(48, 62 - Math.min(4, Math.floor(target.s / 3))), tone = toneFor(R, d);
+        const mk = s => mode === 'harm' ? [{ at: 0, midis: [low, low + s], dur: 1.8, tone, kind: 'chord' }]
+            : mode === 'asc' ? [{ at: 0, midis: [low], dur: 1.0, tone }, { at: 0.9, midis: [low + s], dur: 1.3, tone }]
+                : [{ at: 0, midis: [low + s], dur: 1.0, tone }, { at: 0.9, midis: [low], dur: 1.3, tone }];
+        const label = { asc: 'ascendente', desc: 'descendente', harm: 'armónico (las dos juntas)' }[mode];
+        return { type: 'int', prompt: `¿Qué intervalo es? (${label})`, opts, answer: target.id, points: ptsFor('int', d, mode === 'harm' ? 1.3 : mode === 'desc' ? 1.15 : 1),
+            play: mk(target.s), compare: id => mk((INTERVALS.find(x => x.id === id) || target).s), stat: 'int:' + target.id,
+            explain: `${target.name} ${label}: ${target.s} semitonos. ${target.ref}`, sig: `int${target.id}${mode}${low}` };
+    },
+    chord(R, d) {
+        const pool = CHORDS.slice(0, clamp(2 + Math.floor(d / 1.6), 2, 12)), target = R.pick(pool);
+        const nOpts = Math.min(pool.length, 2 + Math.floor(d / 3), 6);
+        const opts = R.shuffle([target].concat(R.sample(pool.filter(x => x !== target), nOpts - 1))).map(x => ({ id: x.id, label: x.name }));
+        const root = R.int(48, 58), inv = d >= 8 && R.chance(0.35) ? R.int(1, target.iv.length - 1) : 0, tone = toneFor(R, d);
+        const voice = c => { const m = c.iv.map(i => root + i); for (let k = 0; k < Math.min(inv, m.length - 1); k++) m.push(m.shift() + 12); return m; };
+        const mk = c => d < 5 ? [{ at: 0, midis: voice(c), dur: 0.9, tone, kind: 'arp' }, { at: 0.35 * c.iv.length + 0.3, midis: voice(c), dur: 1.8, tone, kind: 'chord' }]
+            : [{ at: 0, midis: voice(c), dur: 2.0, tone, kind: 'chord' }];
+        return { type: 'chord', prompt: d < 5 ? '¿Qué acorde es? (primero arpegiado, después junto)' : '¿Qué tipo de acorde es?', opts, answer: target.id,
+            points: ptsFor('chord', d, inv ? 1.25 : 1), play: mk(target), compare: id => mk(CHORDS.find(x => x.id === id) || target), stat: 'chord:' + target.id,
+            explain: `${target.name}${inv ? ' (invertido: la fundamental no estaba en el bajo)' : ''}. ${target.ex}`, sig: `ch${target.id}${root}${inv}` };
+    },
+    echo(R, d) {
+        const pool = ECHO_POOLS[clamp(Math.floor(d / 2), 0, ECHO_POOLS.length - 1)], len = clamp(3 + Math.floor(d / 3), 3, 7);
+        const tonic = R.int(55, 62), seq = [];
+        for (let i = 0; i < len; i++) {
+            let n; do { n = i === 0 && d < 4 ? '1' : R.pick(pool); } while (i >= 2 && n === seq[i - 1] && n === seq[i - 2]);
+            seq.push(n);
+        }
+        const step = clamp(0.55 - d * 0.012, 0.34, 0.55), tone = toneFor(R, d), third = pool.includes('♭3') && !pool.includes('3') ? 3 : 4;
+        const play = [{ at: 0, midis: [tonic - 12, tonic, tonic + third, tonic + 7], dur: 1.1, tone, kind: 'chord' }]
+            .concat(seq.map((n, i) => ({ at: 1.3 + i * step, midis: [tonic + ECHO_DEG[n]], dur: 0.7, tone })));
+        return { type: 'echo', prompt: `Eco: repetí la melodía de ${len} notas (suena primero el acorde del tono)`, pad: pool.map(n => ({ id: n, label: n, sub: noteEs(tonic + ECHO_DEG[n]), midi: tonic + ECHO_DEG[n] })),
+            answer: seq, points: ptsFor('echo', d, len / 3 * 2.2), play, stat: 'echo', tone,
+            explain: `La melodía era: ${seq.join(' – ')} (en ${noteEs(tonic)} mayor: ${seq.map(n => noteEs(tonic + ECHO_DEG[n])).join(' ')}).`, sig: 'echo' + seq.join('') + tonic };
+    },
+    tune(R, d) {
+        const c = clamp(Math.round(42 - d * 2.3 + R.int(-3, 3)), 5, 45), st = R.weighted([['in', 1], ['sharp', 1.2], ['flat', 1.2]]);
+        const m = R.int(52, 69), off = st === 'in' ? 0 : st === 'sharp' ? c / 100 : -c / 100, tone = toneFor(R, d);
+        return { type: 'tune', prompt: 'La segunda nota, ¿está afinada con la primera?', opts: [{ id: 'flat', label: '⬇ Más grave' }, { id: 'in', label: '✓ Afinada' }, { id: 'sharp', label: '⬆ Más aguda' }],
+            answer: st, points: ptsFor('tune', d, 1 + (45 - c) / 60), play: [{ at: 0, midis: [m], dur: 1.2, tone }, { at: 1.35, midis: [m + off], dur: 1.6, tone }], stat: 'tune', cents: st === 'in' ? 0 : c,
+            explain: st === 'in' ? 'Estaba afinada: las dos eran exactamente la misma nota.' : `La segunda estaba ${c} cents ${st === 'sharp' ? 'más aguda' : 'más grave'} (100 cents = 1 semitono). Es lo que escuchás al afinar de oído con armónicos o contra otra guitarra.`, sig: `tune${m}${st}${c}` };
+    },
+    scale(R, d) {
+        const pool = SCALES_G.slice(0, clamp(2 + Math.floor((d - 3) / 1.5), 2, 12)), target = R.pick(pool);
+        const nOpts = Math.min(pool.length, 3 + Math.floor(d / 5), 6);
+        const opts = R.shuffle([target].concat(R.sample(pool.filter(x => x !== target), nOpts - 1))).map(x => ({ id: x.id, label: x.name }));
+        const root = R.int(50, 59), tone = toneFor(R, d), step = clamp(0.32 - d * 0.004, 0.24, 0.32);
+        const mk = sc => sc.s.concat(12).map((s, i) => ({ at: i * step, midis: [root + s], dur: 0.8, tone }));
+        return { type: 'scale', prompt: '¿Qué escala es? (desde la tónica hasta la octava)', opts, answer: target.id, points: ptsFor('scale', d), play: mk(target),
+            compare: id => mk(SCALES_G.find(x => x.id === id) || target), stat: 'scale:' + target.id, explain: `${target.name}. ${target.ex}`, sig: `sc${target.id}${root}` };
+    },
+    prog(R, d) {
+        const pool = PROGS.slice(0, clamp(2 + Math.floor((d - 5) / 1.5), 2, PROGS.length)), target = R.pick(pool);
+        const opts = R.shuffle([target].concat(R.sample(pool.filter(x => x !== target), Math.min(pool.length, 4) - 1))).map(x => ({ id: x.id, label: x.seq.join(' – ') }));
+        const key = R.int(48, 55), tone = toneFor(R, d);
+        const mk = p => p.seq.map((r, i) => {
+            const [off, q] = DEG_CH[r], iv = { maj: [0, 4, 7], min: [0, 3, 7], '7': [0, 4, 7, 10] }[q];
+            let ms = iv.map(x => key + off + x); while (ms[0] > key + 7) ms = ms.map(x => x - 12);
+            return { at: i * 1.15, midis: [key + off - 12].concat(ms), dur: 1.15, tone, kind: 'chord' };
+        });
+        return { type: 'prog', prompt: '¿Qué progresión es?', opts, answer: target.id, points: ptsFor('prog', d), play: mk(target), compare: id => mk(PROGS.find(x => x.id === id) || target),
+            stat: 'prog:' + target.id, explain: `${target.seq.join(' – ')}: ${target.ex}`, sig: `pr${target.id}${key}` };
+    }
+};
+
+function unlockedTypes(d) { return Object.keys(TYPES).filter(t => d >= TYPES[t].from && (TYPES[t].until == null || d < TYPES[t].until)); }
+
+const VENUES = [['Sala de ensayo', '🥁'], ['Bar de San Telmo', '🍷'], ['Club de barrio', '🎪'], ['Peña folklórica', '🪕'], ['Teatro', '🎭'], ['Festival', '🎡'], ['Estadio', '🏟️'], ['Gira por Latinoamérica', '🌎'], ['Gira mundial', '✈️'], ['Show en la Luna', '🌕']];
+function venueFor(level) {
+    const i = Math.floor((level - 1) / 5), v = VENUES[i % VENUES.length], lap = Math.floor(i / VENUES.length);
+    return { name: v[0] + (lap ? ' ' + ['', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][Math.min(lap, 9)] : ''), icon: v[1] };
+}
+// Un nivel: 8 preguntas (10 en el show de cierre de cada escenario), mezclando 2 o 3 tipos elegidos al azar
+function buildLevel(level, R, prevTypes) {
+    const boss = level % 5 === 0, d = (level - 1) * 0.9 + (boss ? 1.5 : 0);
+    const un = unlockedTypes(d);
+    let types;
+    for (let tries = 0; tries < 8; tries++) {
+        const n = boss ? Math.min(4, un.length) : d < 3 ? 2 : d < 8 ? R.pick([2, 3]) : 3;
+        const w = un.map(t => [t, d - TYPES[t].from < 2 ? 1.8 : 1]); // lo recién habilitado aparece más
+        const set = new Set(); while (set.size < Math.min(n, un.length)) set.add(R.weighted(w.filter(([t]) => !set.has(t))));
+        types = [...set];
+        if (!prevTypes || types.slice().sort().join() !== prevTypes.slice().sort().join()) break;
+    }
+    const count = boss ? 10 : 8, order = [];
+    while (order.length < count) order.push(...R.shuffle(types));
+    const qs = []; let last = null;
+    order.slice(0, count).forEach((t, i) => {
+        let q, tries = 0; do { q = GEN[t](R, d + i * 0.08); } while (last && q.sig === last && ++tries < 10);
+        last = q.sig; qs.push(q);
+    });
+    return { level, boss, d, types, venue: venueFor(level), questions: qs };
+}
+// Desafío del día: 12 preguntas iguales para todos ese día, de menor a mayor dificultad
+function buildDaily(R) {
+    const qs = []; let last = null;
+    for (let i = 0; i < 12; i++) {
+        const d = 1 + i * 0.85, t = R.pick(unlockedTypes(d).filter(x => x !== 'dir'));
+        let q; do { q = GEN[t](R, d); } while (q.sig === last); last = q.sig; qs.push(q);
+    }
+    return { daily: true, questions: qs };
+}
+// Práctica: un tipo, dificultad elegida
+function buildPractice(type, d, R) { return GEN[type](R, d); }
+
+
+</script>
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+// ---------- Guardado ----------
+const SAVE = Object.assign({ best: 0, bestLevel: 0, checkpoint: 1, daily: null, dailyDates: [], typesOk: [], progOk: 0, games: 0 }, store.get('oido_save', {}));
+['best', 'bestLevel', 'checkpoint', 'progOk', 'games'].forEach(k => { if (!Number.isFinite(SAVE[k]) || SAVE[k] < 0) SAVE[k] = k === 'checkpoint' ? 1 : 0; });
+if (!Array.isArray(SAVE.dailyDates)) SAVE.dailyDates = []; if (!Array.isArray(SAVE.typesOk)) SAVE.typesOk = [];
+const save = () => store.set('oido_save', SAVE);
+const STATS = store.get('oido_stats', {}); const saveStats = () => store.set('oido_stats', STATS);
+
+const ACH = makeAchievements('oido_ach', [
+    { id: 'first', icon: '🎵', name: 'Primera nota', desc: 'Acertá tu primera respuesta.' },
+    { id: 'streak10', icon: '🔥', name: 'En llamas', desc: 'Racha de 10 aciertos seguidos.' },
+    { id: 'streak25', icon: '☄️', name: 'Imparable', desc: 'Racha de 25 aciertos seguidos.' },
+    { id: 'streak50', icon: '🌋', name: 'Oído volcánico', desc: 'Racha de 50 aciertos seguidos.' },
+    { id: 'perfect', icon: '💯', name: 'Ensayo perfecto', desc: 'Terminá un nivel sin errores.' },
+    { id: 'boss1', icon: '🎤', name: 'Primer show', desc: 'Superá tu primer show de cierre (nivel 5).' },
+    { id: 'lvl10', icon: '🍷', name: 'Habitué del bar', desc: 'Llegá al nivel 10.' },
+    { id: 'lvl20', icon: '🪕', name: 'Peñero', desc: 'Llegá al nivel 20.' },
+    { id: 'lvl35', icon: '🏟️', name: 'Estadio lleno', desc: 'Llegá al nivel 35.' },
+    { id: 'lvl50', icon: '🌕', name: 'Show en la Luna', desc: 'Llegá al nivel 50.' },
+    { id: 'tune', icon: '🎚️', name: 'Oído de afinador', desc: 'Detectá una desafinación de 10 cents o menos.' },
+    { id: 'echo7', icon: '🦜', name: 'Loro de oro', desc: 'Repetí una melodía de 7 notas sin errores.' },
+    { id: 'tritone', icon: '😈', name: 'Diabolus in musica', desc: 'Reconocé un tritono.' },
+    { id: 'prog5', icon: '🔗', name: 'Lector de progresiones', desc: 'Reconocé 5 progresiones.' },
+    { id: 'alltypes', icon: '🧭', name: 'Todo terreno', desc: 'Acertá al menos una vez cada tipo de desafío.' },
+    { id: 'score10k', icon: '💰', name: 'Cachet de 10.000', desc: 'Juntá 10.000 puntos en una gira.' },
+    { id: 'score50k', icon: '💎', name: 'Cachet de 50.000', desc: 'Juntá 50.000 puntos en una gira.' },
+    { id: 'daily', icon: '📅', name: 'Desafío cumplido', desc: 'Completá un desafío del día.' },
+    { id: 'daily5', icon: '🗓️', name: 'Constancia', desc: 'Completá 5 desafíos del día distintos.' },
+    { id: 'speed', icon: '⚡', name: 'Reflejos', desc: 'Respondé bien en menos de un segundo.' }
+]);
+
+// ---------- Estado de la partida ----------
+let G = null;
+const MAX_LIVES = 5;
+const scr = ['scrHome', 'scrIntro', 'scrPlay', 'scrEnd', 'scrOver', 'scrPractice'];
+function show(id) { scr.forEach(s => $(s).classList.toggle('hidden', s !== id)); $('quitBtn').classList.toggle('hidden', id === 'scrHome'); window.scrollTo({ top: 0 }); }
+const fmt = n => Math.round(n).toLocaleString('es-AR');
+
+// ---------- Menú ----------
+function renderHome() {
+    const p = profile(), r = rankFor(p.xp);
+    $('rkIcon').textContent = r.icon; $('rkName').textContent = r.name; $('rkBar').style.width = Math.round(r.pct * 100) + '%';
+    $('rkNext').textContent = r.next ? `${fmt(p.xp)} XP · ${fmt(r.to - p.xp)} para "${r.next}"` : `${fmt(p.xp)} XP · ¡rango máximo!`;
+    $('bestScore').textContent = fmt(SAVE.best); $('bestLevel').textContent = SAVE.bestLevel;
+    const today = todayKey(), dd = SAVE.daily && SAVE.daily.date === today ? SAVE.daily : null;
+    $('dailyInfo').textContent = dd ? `${fmt(dd.best)} pts` : 'sin jugar';
+    $('dailyBtn').textContent = dd ? `📅 Desafío del día · tu mejor: ${fmt(dd.best)}` : '📅 Desafío del día';
+    const cp = SAVE.checkpoint;
+    $('contBtn').classList.toggle('hidden', cp <= 1);
+    if (cp > 1) { const v = venueFor(cp); $('contBtn').textContent = `${v.icon} Seguir desde el nivel ${cp} (${v.name})`; }
+    $('achCount').textContent = `${ACH.count()}/${ACH.defs.length}`;
+    show('scrHome');
+}
+
+// ---------- Gira ----------
+function newGame(mode, extra) {
+    Snd.stop();
+    G = { mode, score: 0, lives: 3, combo: 0, maxCombo: 0, level: 0, qi: 0, R: makeRng(mode === 'daily' ? seedFrom('oido' + todayKey()) : null), prevTypes: null, correct: 0, total: 0, startLevel: 1, xpRate: 1 };
+    Object.assign(G, extra || {});
+}
+function startCareer(from) {
+    newGame('career', { level: from - 1, startLevel: from });
+    nextLevel();
+}
+function nextLevel() {
+    G.level++; G.lv = buildLevel(G.level, G.R, G.prevTypes); G.prevTypes = G.lv.types;
+    const v = G.lv.venue;
+    $('vIcon').textContent = v.icon; $('vName').textContent = v.name;
+    $('vLevel').textContent = `Nivel ${G.level} · ${G.lv.questions.length} desafíos`;
+    $('vBoss').classList.toggle('hidden', !G.lv.boss);
+    const ty = $('vTypes'); ty.innerHTML = ''; G.lv.types.forEach(t => ty.appendChild(el('span', 'chip', `${TYPES[t].icon} ${TYPES[t].name}`)));
+    const tips = ['Escuchá dos veces antes de contestar: el primer impulso a veces engaña.', 'Cantá por dentro lo que escuchás: ayuda muchísimo.', 'Responder rápido da puntos extra, pero la racha vale más.', 'Las rachas multiplican los puntos hasta ×3.', 'En el show de cierre los puntos valen doble y ganás una vida.', 'Si fallás, compará lo que elegiste con lo correcto: así se aprende.', 'Las terceras deciden si un acorde es mayor o menor.', 'Para el Eco, pensá en grados: 1 es la nota del acorde que suena primero.'];
+    $('vTip').textContent = '💡 ' + G.R.pick(tips);
+    show('scrIntro');
+}
+function startLevel() { G.qi = 0; G.errors = 0; G.levelPts = 0; G.results = []; show('scrPlay'); ask(); }
+
+// ---------- Desafío del día ----------
+function startDaily() { newGame('daily', { lives: Infinity }); G.lv = buildDaily(G.R); G.lv.venue = { name: 'Desafío del día', icon: '📅' }; G.results = []; G.qi = 0; G.errors = 0; G.levelPts = 0; show('scrPlay'); ask(); }
+
+// ---------- Práctica ----------
+const P_TYPES = ['int', 'chord', 'echo', 'tune', 'scale', 'prog', 'dir'];
+let pSel = { type: 'int', d: 5 };
+function renderPractice() {
+    const g = $('pTypes'); g.innerHTML = '';
+    P_TYPES.forEach(t => { const b = el('button', pSel.type === t ? 'on' : '', `${TYPES[t].icon} ${TYPES[t].name}`); b.type = 'button'; b.onclick = () => { pSel.type = t; renderPractice(); }; g.appendChild(b); });
+    $('pDiff').querySelectorAll('button').forEach(b => { b.type = 'button'; b.classList.toggle('on', +b.dataset.v === pSel.d); b.onclick = () => { pSel.d = +b.dataset.v; renderPractice(); }; });
+    show('scrPractice');
+}
+function startPractice() { newGame('practice', { lives: Infinity, xpRate: 0.3 }); G.lv = { venue: { name: 'Práctica', icon: '🎯' }, questions: [] }; G.results = []; G.qi = 0; G.errors = 0; G.levelPts = 0; show('scrPlay'); ask(); }
+
+// ---------- Pregunta ----------
+function hud() {
+    $('hScore').textContent = fmt(G.score);
+    const mult = 1 + Math.min(G.combo, 20) * 0.1, c = $('hCombo');
+    c.textContent = G.combo >= 2 ? `×${mult.toFixed(1)} · racha ${G.combo}${G.combo >= 5 ? ' 🔥' : ''}` : '×1';
+    c.classList.toggle('hot', G.combo >= 5);
+    $('hLives').textContent = G.lives === Infinity ? (G.mode === 'practice' ? `✓ ${G.correct}/${G.total}` : '') : '❤️'.repeat(G.lives) + '🖤'.repeat(Math.max(0, 3 - G.lives));
+    const n = G.mode === 'practice' ? 0 : G.lv.questions.length;
+    $('hLevel').textContent = G.mode === 'career' ? `${G.lv.venue.icon} Nivel ${G.level}${G.lv.boss ? ' · show de cierre' : ''}` : `${G.lv.venue.icon} ${G.lv.venue.name}`;
+    $('hQ').textContent = n ? `${Math.min(G.qi + 1, n)} de ${n}` : '';
+    const d = $('hDots'); d.innerHTML = '';
+    for (let i = 0; i < n; i++) d.appendChild(el('span', G.results[i] === true ? 'ok' : G.results[i] === false ? 'bad' : i === G.qi ? 'cur' : ''));
+}
+function ask() {
+    G.q = G.mode === 'practice' ? buildPractice(pSel.type, pSel.d + Math.min(4, G.correct * 0.15), G.R) : G.lv.questions[G.qi];
+    G.answered = false; G.replays = 0; G.tReady = null; G.echoIn = [];
+    const q = G.q;
+    $('qType').textContent = `${TYPES[q.type].icon} ${TYPES[q.type].name}`;
+    $('qPrompt').textContent = q.prompt; $('fb').innerHTML = ''; $('stage').classList.remove('shake');
+    const o = $('opts'); o.innerHTML = '';
+    const slots = $('slots');
+    if (q.type === 'echo') {
+        o.className = 'opts pad'; slots.classList.remove('hidden'); renderSlots();
+        q.pad.forEach((p, i) => { const b = el('button', 'opt'); b.type = 'button'; b.append(p.label); b.appendChild(el('small', '', p.sub)); b.dataset.k = i + 1; b.onclick = () => echoPress(p, b); o.appendChild(b); });
+    } else {
+        o.className = 'opts'; slots.classList.add('hidden');
+        q.opts.forEach((p, i) => { const b = el('button', 'opt'); b.type = 'button'; b.append(p.label); if (p.sub) b.appendChild(el('small', '', p.sub)); b.dataset.id = p.id; b.dataset.k = i + 1; b.onclick = () => choose(p.id, b); o.appendChild(b); });
+    }
+    hud();
+    setTimeout(() => { if (G && G.q === q && !G.answered) playQ(true); }, 450);
+}
+function eventsEnd(evts) { return Math.max(...evts.map(e => e.at + (e.kind === 'arp' ? e.midis.length * 0.35 : 0) + Math.min(e.dur, 1.1))); }
+let spinT = null;
+function playEvents(evts) {
+    Snd.stop();
+    evts.forEach(e => {
+        if (e.kind === 'chord') Snd.chord(e.midis, e.at, e.dur, e.tone);
+        else if (e.kind === 'arp') e.midis.forEach((m, i) => Snd.note(m, e.at + i * 0.35, e.dur, 0.5, e.tone));
+        else e.midis.forEach(m => Snd.note(m, e.at, e.dur, 0.55, e.tone));
+    });
+    const end = eventsEnd(evts); $('disc').classList.add('spin'); clearTimeout(spinT);
+    spinT = setTimeout(() => $('disc').classList.remove('spin'), end * 1000);
+    return end;
+}
+function playQ(first) {
+    if (!G || !G.q) return;
+    if (!first) G.replays++;
+    const end = playEvents(G.q.play);
+    if (G.tReady == null) setTimeout(() => { if (G && !G.answered && G.tReady == null) G.tReady = performance.now(); }, end * 1000);
+}
+$('disc').onclick = () => playQ(false);
+
+// ---------- Eco ----------
+function renderSlots() {
+    const s = $('slots'); s.innerHTML = '';
+    G.q.answer.forEach((n, i) => { const sp = el('span', i < G.echoIn.length ? 'f' : '', i < G.echoIn.length ? G.echoIn[i] : ''); s.appendChild(sp); });
+}
+function echoPress(p, btn) {
+    if (G.answered) return;
+    Snd.note(p.midi, 0, 0.8, 0.55, G.q.tone);
+    G.echoIn.push(p.id); renderSlots();
+    const i = G.echoIn.length - 1;
+    if (G.echoIn[i] !== G.q.answer[i] || G.echoIn.length === G.q.answer.length) {
+        const ok = G.echoIn.every((n, k) => n === G.q.answer[k]) && G.echoIn.length === G.q.answer.length;
+        const spans = $('slots').children;
+        G.q.answer.forEach((n, k) => { spans[k].textContent = k < G.echoIn.length ? G.echoIn[k] : n; spans[k].className = k < G.echoIn.length && G.echoIn[k] === n ? 'ok' : 'bad'; });
+        resolve(ok, null, btn);
+    }
+}
+
+// ---------- Responder ----------
+function choose(id, btn) { if (G.answered) return; resolve(id === G.q.answer, id, btn); }
+function statAdd(k, ok) { const s = STATS[k] || [0, 0]; s[1]++; if (ok) s[0]++; STATS[k] = s; }
+function resolve(ok, chosen, btn) {
+    G.answered = true; Snd.stop(); $('disc').classList.remove('spin');
+    const q = G.q, mult = 1 + Math.min(G.combo, 20) * 0.1;
+    G.total++; statAdd(q.stat, ok); statAdd('type:' + q.type, ok); saveStats();
+    document.querySelectorAll('#opts .opt').forEach(b => { b.disabled = true; if (q.type !== 'echo') { if (b.dataset.id === q.answer) b.classList.add('right'); else if (b.dataset.id === chosen) b.classList.add('wrong'); } });
+    let gained = 0, speedBonus = 0, secs = null;
+    if (ok) {
+        G.correct++; G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo);
+        if (G.tReady != null && G.replays <= 1) { secs = (performance.now() - G.tReady) / 1000; speedBonus = Math.max(0, Math.round(60 * (1 - secs / 6))); }
+        gained = Math.round((q.points * mult + speedBonus) * (G.lv && G.lv.boss ? 2 : 1));
+        G.score += gained; G.levelPts += gained; Snd.sfx.ok(); if (G.combo % 10 === 0) { Snd.sfx.combo(); confetti(40); }
+        const r = (btn || $('disc')).getBoundingClientRect(); floatText(r.left + r.width / 2, r.top, '+' + fmt(gained));
+        const c = $('hCombo'); c.classList.add('pop'); setTimeout(() => c.classList.remove('pop'), 200);
+        // logros
+        ACH.unlock('first');
+        if (G.combo >= 10) ACH.unlock('streak10'); if (G.combo >= 25) ACH.unlock('streak25'); if (G.combo >= 50) ACH.unlock('streak50');
+        if (q.type === 'tune' && q.cents && q.cents <= 10) ACH.unlock('tune');
+        if (q.type === 'echo' && q.answer.length >= 7) ACH.unlock('echo7');
+        if (q.type === 'int' && q.answer === 'TT') ACH.unlock('tritone');
+        if (q.type === 'prog') { SAVE.progOk++; if (SAVE.progOk >= 5) ACH.unlock('prog5'); }
+        if (!SAVE.typesOk.includes(q.type)) { SAVE.typesOk.push(q.type); if (SAVE.typesOk.length >= Object.keys(TYPES).length) ACH.unlock('alltypes'); }
+        if (secs != null && secs < 1) ACH.unlock('speed');
+        if (G.mode === 'career') { if (G.score >= 10000) ACH.unlock('score10k'); if (G.score >= 50000) ACH.unlock('score50k'); }
+        save();
+    } else {
+        G.combo = 0; G.errors++; Snd.sfx.bad(); $('stage').classList.add('shake');
+        if (G.lives !== Infinity) G.lives--;
+    }
+    if (G.mode !== 'practice') G.results[G.qi] = ok;
+    hud();
+    // explicación y comparación
+    const fb = $('fb'); fb.innerHTML = '';
+    const box = el('div', 'fb ' + (ok ? 'ok' : 'bad'));
+    const praise = ['¡Bien ahí!', '¡Exacto!', '¡Qué oído!', '¡Clavado!', '¡Eso!', '¡Impecable!'];
+    box.appendChild(el('h4', '', ok ? `${G.R.pick(praise)} +${fmt(gained)}${speedBonus ? ` (⚡ +${speedBonus} por velocidad)` : ''}` : (G.lives === 0 ? '¡Se cortó la luz! 💡' : 'Casi…') + (q.type !== 'echo' && !ok ? ` Era: ${q.opts.find(o => o.id === q.answer).label}` : '')));
+    box.appendChild(el('div', '', q.explain));
+    const row = el('div', 'row');
+    if (!ok && q.compare && chosen) {
+        const b1 = el('button', 'btn', '▶ Lo que elegiste'); b1.type = 'button'; b1.onclick = () => playEvents(q.compare(chosen));
+        const b2 = el('button', 'btn', '▶ Lo correcto'); b2.type = 'button'; b2.onclick = () => playEvents(q.play);
+        row.append(b1, b2);
+    } else if (!ok) { const b = el('button', 'btn', '▶ Escuchar de nuevo'); b.type = 'button'; b.onclick = () => playEvents(q.play); row.appendChild(b); }
+    const nx = el('button', 'btn primary', G.lives === 0 ? 'Ver resultado' : 'Siguiente →'); nx.type = 'button'; nx.id = 'nextQ'; nx.onclick = advance; row.appendChild(nx);
+    box.appendChild(row); fb.appendChild(box);
+    if (ok) G.autoT = setTimeout(advance, 2200);
+}
+function advance() {
+    clearTimeout(G.autoT); if (!G || !G.answered || G.advancing) return; G.advancing = true; setTimeout(() => { if (G) G.advancing = false; }, 50);
+    Snd.stop();
+    if (G.mode === 'practice') return ask();
+    if (G.lives <= 0) return gameOver();
+    if (G.qi + 1 < G.lv.questions.length) { G.qi++; return ask(); }
+    if (G.mode === 'daily') return dailyEnd();
+    levelEnd();
+}
+
+// ---------- Fin de nivel ----------
+function levelEnd() {
+    const boss = G.lv.boss, stars = G.errors === 0 ? 3 : G.errors === 1 ? 2 : 1;
+    const base = 100 + 25 * G.level, perfect = G.errors === 0 ? 300 : 0, mult = boss ? 2 : 1, bonus = (base + perfect) * mult;
+    G.score += bonus;
+    if (perfect) ACH.unlock('perfect');
+    if (boss) { G.lives = Math.min(MAX_LIVES, G.lives + 1); if (G.level >= 5) ACH.unlock('boss1'); SAVE.checkpoint = Math.max(SAVE.checkpoint, G.level + 1); }
+    if (G.level >= 10) ACH.unlock('lvl10'); if (G.level >= 20) ACH.unlock('lvl20'); if (G.level >= 35) ACH.unlock('lvl35'); if (G.level >= 50) ACH.unlock('lvl50');
+    SAVE.bestLevel = Math.max(SAVE.bestLevel, G.level); save();
+    $('eStars').innerHTML = [1, 2, 3].map(i => `<span class="${i <= stars ? '' : 'off'}">★</span>`).join('');
+    $('eTitle').textContent = boss ? `¡Show cerrado en ${G.lv.venue.name}!` : ['¡Nivel superado!', '¡Muy bien!', '¡Sigue la gira!', '¡El público aplaude!'][G.level % 4];
+    const s = $('eSum'); s.innerHTML = '';
+    const line = (a, b, cls) => { const x = el('span', cls, a), y = el('b', cls, b); s.append(x, y); };
+    line('Puntos del nivel', fmt(G.levelPts)); line(`Bonus de nivel${boss ? ' (×2)' : ''}`, '+' + fmt(base * mult));
+    if (perfect) line(`💯 Sin errores${boss ? ' (×2)' : ''}`, '+' + fmt(perfect * mult));
+    if (boss) line('❤️ Vida extra', `${G.lives}`);
+    line('Total de la gira', fmt(G.score), 'tot');
+    const nv = venueFor(G.level + 1);
+    $('eNext').textContent = boss ? `Próximo escenario: ${nv.icon} ${nv.name}. Ya podés empezar la gira desde el nivel ${G.level + 1}.` : (G.level + 1) % 5 === 0 ? '🎤 El próximo es el show de cierre: puntos dobles.' : '';
+    Snd.sfx.level(); confetti(boss ? 140 : stars === 3 ? 90 : 50);
+    show('scrEnd');
+}
+
+// ---------- Fin de partida ----------
+const XP_DIV = 25;  // puntos por cada punto de experiencia
+function finishXp() { const xp = G.score / XP_DIV * G.xpRate; return addXp(xp); }
+function gameOver() {
+    SAVE.games++; const isRecord = G.score > SAVE.best; if (isRecord) SAVE.best = G.score; save();
+    const res = finishXp();
+    $('oIcon').textContent = G.level >= 20 ? '🏆' : G.level >= 10 ? '🎉' : '🎸';
+    $('oTitle').textContent = `Fin de la gira en el nivel ${G.level}`;
+    $('oScore').textContent = fmt(G.score);
+    $('oRecord').innerHTML = isRecord && G.score > 0 ? '<span class="record">🏆 ¡Nuevo récord!</span>' : '';
+    const s = $('oSum'); s.innerHTML = '';
+    [['Escenario', `${G.lv.venue.icon} ${G.lv.venue.name}`], ['Aciertos', `${G.correct} de ${G.total}`], ['Mejor racha', G.maxCombo], ['Experiencia ganada', '+' + fmt(G.score / XP_DIV * G.xpRate) + ' XP']].forEach(([a, b]) => s.append(el('span', '', a), el('b', '', String(b))));
+    rankLine(res);
+    if (isRecord && G.score > 0) confetti(120);
+    show('scrOver'); G.over = true;
+}
+function dailyEnd() {
+    const today = todayKey(), prev = SAVE.daily && SAVE.daily.date === today ? SAVE.daily.best : 0, isRecord = G.score > prev;
+    SAVE.daily = { date: today, best: Math.max(prev, G.score) };
+    if (!SAVE.dailyDates.includes(today)) SAVE.dailyDates.push(today);
+    SAVE.dailyDates = SAVE.dailyDates.slice(-60); save();
+    ACH.unlock('daily'); if (SAVE.dailyDates.length >= 5) ACH.unlock('daily5');
+    const res = prev ? null : finishXp();   // la experiencia del diario se gana una vez por día
+    $('oIcon').textContent = '📅'; $('oTitle').textContent = `Desafío del día: ${G.correct} de 12`;
+    $('oScore').textContent = fmt(G.score);
+    $('oRecord').innerHTML = isRecord ? '<span class="record">🏆 ¡Tu mejor marca de hoy!</span>' : '';
+    const s = $('oSum'); s.innerHTML = '';
+    [['Mejor racha', G.maxCombo], ['Tu mejor de hoy', fmt(SAVE.daily.best)], ['Experiencia', res ? '+' + fmt(G.score / XP_DIV) + ' XP' : 'ya la sumaste hoy']].forEach(([a, b]) => s.append(el('span', '', a), el('b', '', String(b))));
+    const share = el('button', 'btn', '📤 Compartir resultado'); share.type = 'button';
+    share.onclick = () => {
+        const txt = `Oído en Gira · Desafío del ${today.split('-').reverse().join('/')}: ${G.results.map(r => r ? '🟩' : '🟥').join('')} ${fmt(G.score)} pts\nhttps://glfurlani-web.web.app/oido/`;
+        if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Copiado: pegalo donde quieras'), () => toast(txt, 6000)); else toast(txt, 6000);
+    };
+    $('oRank').innerHTML = ''; if (res) rankLine(res); $('oRank').appendChild(share);
+    confetti(isRecord ? 120 : 50); show('scrOver'); G.over = true;
+}
+function rankLine(res) {
+    const r = res.rank, box = $('oRank'); box.innerHTML = '';
+    const d = el('div', 'rank'); d.style.justifyContent = 'center';
+    const ic = el('div', 'ic', r.icon), t = el('div'); t.style.textAlign = 'left';
+    t.append(el('small', '', res.rankUp ? '¡Subiste de rango!' : 'Tu rango'), el('b', '', r.name));
+    const bar = el('div', 'xpbar'), i = el('i'); i.style.width = Math.round(r.pct * 100) + '%'; bar.appendChild(i); t.appendChild(bar);
+    d.append(ic, t); box.appendChild(d);
+    if (res.rankUp) { toast(`${r.icon} ¡Nuevo rango: ${r.name}!`, 4000); confetti(160); }
+}
+
+// ---------- Estadísticas y logros ----------
+function modal(build) { closeModal(); const bg = el('div', 'modal-bg'); bg.onclick = e => { if (e.target === bg) closeModal(); }; const m = el('div', 'modal'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); build(m); const c = el('button', 'btn', 'Cerrar'); c.type = 'button'; c.style.marginTop = '12px'; c.style.width = '100%'; c.onclick = closeModal; m.appendChild(c); bg.appendChild(m); $('modalRoot').appendChild(bg); }
+function closeModal() { $('modalRoot').innerHTML = ''; }
+function openStats() {
+    modal(m => {
+        m.appendChild(el('h3', '', '📊 Tu oído'));
+        const rows = Object.keys(TYPES).map(t => ({ t, s: STATS['type:' + t] || [0, 0] })).filter(x => x.s[1] > 0);
+        if (!rows.length) { m.appendChild(el('p', '', 'Todavía no jugaste. Salí de gira y acá vas a ver qué tan bien te va en cada tipo de desafío.')); return; }
+        rows.forEach(({ t, s }) => {
+            const pct = s[0] / s[1], r = el('div', 'statrow'); r.appendChild(el('span', '', `${TYPES[t].icon} ${TYPES[t].name}`));
+            const bar = el('div', 'bar'), i = el('i'); i.style.width = Math.round(pct * 100) + '%'; i.style.background = pct >= 0.8 ? '#22c55e' : pct >= 0.55 ? '#fbbf24' : '#ef4444'; bar.appendChild(i);
+            r.append(bar, el('b', '', Math.round(pct * 100) + '%')); m.appendChild(r);
+        });
+        // lo que más cuesta (con al menos 3 intentos)
+        const fine = Object.entries(STATS).filter(([k, s]) => !k.startsWith('type:') && k.includes(':') && s[1] >= 3).map(([k, s]) => ({ k, p: s[0] / s[1], s }));
+        fine.sort((a, b) => a.p - b.p);
+        if (fine.length) {
+            const nameOf = k => { const [t, id] = k.split(':'); const L = { int: INTERVALS, chord: CHORDS, scale: SCALES_G }[t]; if (t === 'prog') { const p = PROGS.find(x => x.id === id); return p ? p.seq.join('–') : id; } const x = L && L.find(y => y.id === id); return x ? x.name : id; };
+            m.appendChild(el('p', '', 'Lo que más te cuesta: ' + fine.slice(0, 3).map(f => `${nameOf(f.k)} (${Math.round(f.p * 100)}%)`).join(', ') + '.'));
+            const worst = fine[0].k.split(':')[0], b = el('button', 'btn primary', `🎯 Practicar ${TYPES[worst].name.toLowerCase()}`); b.type = 'button'; b.style.width = '100%';
+            b.onclick = () => { closeModal(); pSel = { type: worst, d: 5 }; renderPractice(); }; m.appendChild(b);
+        }
+    });
+}
+function openAch() {
+    modal(m => {
+        m.appendChild(el('h3', '', `🏅 Logros (${ACH.count()}/${ACH.defs.length})`));
+        ACH.defs.forEach(d => { const r = el('div', 'ach' + (ACH.has(d.id) ? '' : ' off')); r.appendChild(el('div', 'i', d.icon)); const t = el('div'); t.append(el('b', '', d.name), el('small', '', d.desc)); r.appendChild(t); m.appendChild(r); });
+    });
+}
+
+// ---------- Tutorial ----------
+const TUT = [
+    { icon: '🚐', title: 'Salís de gira', body: ['Cada nivel mezcla, al azar, distintos desafíos de oído: intervalos, acordes, escalas, progresiones, afinación y el Eco (repetir una melodía).', 'Tocá el disco para escuchar (todas las veces que quieras) y elegí la respuesta.'] },
+    { icon: '🔥', title: 'Puntos, rachas y vidas', body: ['Responder rápido da puntos extra y cada acierto seguido multiplica los puntos, hasta ×3. Tenés 3 vidas.', 'Cada 5 niveles hay un show de cierre: puntos dobles, una vida extra y un escenario nuevo. Desde ahí podés retomar la gira la próxima vez.'] },
+    { icon: '📅', title: 'Todos los días, algo nuevo', body: ['El desafío del día es el mismo para todos: compartí tu resultado y compará con tus amigos.', 'En "Tu oído" ves qué te cuesta más y lo practicás. La experiencia sube tu rango de músico, que se comparte con el juego Luciérnagas.'] }
+];
+let tut = 0;
+function showTut() {
+    const st = TUT[tut], last = tut === TUT.length - 1;
+    closeModal(); const bg = el('div', 'modal-bg'), m = el('div', 'modal'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    const top = el('div'); top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+    const dots = el('div', 'tdots'); TUT.forEach((_, i) => dots.appendChild(el('span', i === tut ? 'on' : '')));
+    const skip = el('button', 'btn ghost small', 'Saltear'); skip.type = 'button'; skip.onclick = () => { store.set('oido_tut', 1); closeModal(); };
+    top.append(dots, skip); m.appendChild(top);
+    m.append(el('div', 'tut-icon', st.icon), el('h3', '', st.title)); st.body.forEach(t => m.appendChild(el('p', '', t)));
+    const nav = el('div'); nav.style.cssText = 'display:flex;gap:8px;margin-top:14px;';
+    if (tut > 0) { const b = el('button', 'btn', '←'); b.type = 'button'; b.onclick = () => { tut--; showTut(); }; nav.appendChild(b); }
+    const n = el('button', 'btn primary', last ? '¡A jugar!' : 'Siguiente →'); n.type = 'button'; n.style.flex = '1';
+    n.onclick = () => { if (last) { store.set('oido_tut', 1); closeModal(); } else { tut++; showTut(); } };
+    nav.appendChild(n); m.appendChild(nav); bg.appendChild(m); $('modalRoot').appendChild(bg);
+}
+
+// ---------- Botones y teclado ----------
+$('startBtn').onclick = () => startCareer(1);
+$('contBtn').onclick = () => startCareer(SAVE.checkpoint);
+$('dailyBtn').onclick = startDaily;
+$('practiceBtn').onclick = () => renderPractice();
+$('pGo').onclick = startPractice;
+$('statsBtn').onclick = openStats;
+$('achBtn').onclick = openAch;
+$('goBtn').onclick = startLevel;
+$('nextLvlBtn').onclick = nextLevel;
+$('againBtn').onclick = () => { if (G && G.mode === 'daily') startDaily(); else startCareer(1); };
+$('homeBtn').onclick = () => { Snd.stop(); G = null; renderHome(); };
+$('quitBtn').onclick = () => {
+    if (G && !G.over && G.mode === 'career' && G.score > 0 && !confirm('¿Terminar la gira? Se guardan tus puntos y la experiencia.')) return;
+    Snd.stop(); clearTimeout(G && G.autoT);
+    if (G && !G.over && G.mode === 'career' && G.score > 0) return gameOver();
+    if (G && G.mode === 'practice' && G.correct) addXp(G.score / XP_DIV * G.xpRate);
+    G = null; renderHome();
+};
+$('helpBtn').onclick = () => { tut = 0; showTut(); };
+document.addEventListener('keydown', e => {
+    if ($('modalRoot').childElementCount) { if (e.key === 'Escape') closeModal(); return; }
+    if (!G || $('scrPlay').classList.contains('hidden')) { if (e.key === 'Enter' && !$('scrIntro').classList.contains('hidden')) startLevel(); return; }
+    if (e.key === ' ') { e.preventDefault(); if (!G.answered) playQ(false); return; }
+    if (e.key === 'Enter') { if (G.answered) { e.preventDefault(); advance(); } return; }
+    const k = parseInt(e.key, 10); if (!k) return;
+    const b = document.querySelector(`#opts .opt[data-k="${k}"]`); if (b && !b.disabled) b.click();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) Snd.stop(); });
+
+if (window.furlyTheme) furlyTheme.mount($('helpBtn').parentNode, $('helpBtn'));
+if (/[?&]test=1/.test(location.search)) window.__G = () => G;  // solo para las pruebas automáticas
+renderHome();
+if (!store.get('oido_tut', 0)) showTut();
+})();
+
+</script>
+</body>
+</html>

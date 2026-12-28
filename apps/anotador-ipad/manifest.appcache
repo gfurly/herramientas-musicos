@@ -1,0 +1,9 @@
+CACHE MANIFEST
+# Anotador iPad v3.17 · 5b6e677111
+# (cambia este comentario en cada versión: así el iPad baja la nueva con wifi)
+
+CACHE:
+index.html
+
+NETWORK:
+*

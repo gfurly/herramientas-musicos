@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b1120">
+<script>
+// ================== MODO CLARO / OSCURO (compartido por todas las apps) ==================
+// Va en el <head>: pone data-theme en <html> antes de dibujar la página (sin parpadeo).
+// Por defecto: oscuro (como siempre). Cada persona elige con el botón ☀️/🌙; la elección se guarda y vale para todas las apps del sitio.
+(function () {
+    var KEY = 'furly_theme';
+    function saved() { try { var v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : null; } catch (e) { return null; } }
+    var cur = saved() || 'dark', buttons = [];
+    function apply(t) {
+        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#f4f6fb' : '#0b1120');
+        buttons.forEach(paint);
+    }
+    function paint(b) { var light = cur === 'light'; b.textContent = light ? '🌙' : '☀️'; b.setAttribute('aria-label', light ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'); b.title = b.getAttribute('aria-label'); }
+    function changed() { try { document.dispatchEvent(new CustomEvent('themechange', { detail: cur })); } catch (e) {} }
+    apply(cur);
+    window.furlyTheme = {
+        get: function () { return cur; },
+        set: function (t) { if (t !== 'light' && t !== 'dark') return; cur = t; try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); changed(); },
+        toggle: function () { this.set(cur === 'light' ? 'dark' : 'light'); },
+        // Crea el botón ☀️/🌙 y lo pone antes de "ref" dentro de "parent" (o al final si no hay ref)
+        mount: function (parent, ref, cls) {
+            if (!parent) return null;
+            var b = document.createElement('button'); b.type = 'button'; b.className = cls || 'btn icon theme-btn';
+            b.addEventListener('click', function () { window.furlyTheme.toggle(); });
+            buttons.push(b); paint(b); parent.insertBefore(b, ref || null); return b;
+        }
+    };
+    // si lo cambia en otra pestaña de la misma web, se actualiza acá también
+    window.addEventListener('storage', function (e) { if (e.key === KEY && (e.newValue === 'light' || e.newValue === 'dark') && e.newValue !== cur) { cur = e.newValue; apply(cur); changed(); } });
+})();
+
+</script>
+<title>Luciérnagas</title>
+<meta name="description" content="Juego para aprender las notas y los intervalos en el mástil de la guitarra: atrapá las luciérnagas correctas antes de que se apaguen.">
+<style>
+:root {
+    --bg: #0b1120; --bg2: #111a2e; --bg3: #1a2540; --line: #24314f; --line2: #334366;
+    --text: #e8edf7; --muted: #8a97b3; --dim: #5c6a88;
+    --accent: #3b82f6; --ok: #16a34a; --ok2: #22c55e; --chord: #fbbf24; --warn: #f97316; --bad: #ef4444; --pink: #f472b6; --violet: #c084fc;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+body { background: radial-gradient(1200px 600px at 50% -200px, rgba(59,130,246,.16), transparent 60%), var(--bg); min-height: 100vh; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+.app { max-width: 640px; margin: 0 auto; padding: 12px 14px 30px; }
+.hidden { display: none !important; }
+.btn { min-height: 46px; padding: 0 16px; border-radius: 12px; border: 1px solid var(--line2); background: var(--bg3); font-weight: 800; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.btn.primary { background: linear-gradient(135deg, #3b82f6, #6366f1); border-color: transparent; color: #fff; box-shadow: 0 6px 20px rgba(59,130,246,.35); }
+.btn.gold { background: linear-gradient(135deg, #fbbf24, #f59e0b); border-color: transparent; color: #1a1200; }
+.btn.ghost { background: transparent; }
+.btn.icon { width: 46px; padding: 0; font-size: 18px; }
+.btn.big { min-height: 58px; font-size: 18px; width: 100%; }
+.btn:disabled { opacity: .45; cursor: default; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.card { background: var(--bg2); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 12px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 12px; }
+.logo { font-size: 26px; font-weight: 900; letter-spacing: -.03em; margin: 0; }
+.logo span { background: linear-gradient(90deg, #fbbf24, #f472b6, #c084fc); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+/* Perfil */
+.rank { display: flex; align-items: center; gap: 12px; }
+.rank .ic { font-size: 34px; width: 52px; height: 52px; border-radius: 16px; background: var(--bg3); display: flex; align-items: center; justify-content: center; }
+.rank b { display: block; font-size: 17px; } .rank small { color: var(--muted); font-size: 12px; }
+.xpbar { height: 8px; border-radius: 99px; background: var(--bg); overflow: hidden; margin-top: 8px; border: 1px solid var(--line); }
+.xpbar i { display: block; height: 100%; background: linear-gradient(90deg, #22c55e, #fbbf24); border-radius: 99px; transition: width .8s; }
+.menu { display: grid; gap: 10px; }
+.menu .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.mini { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); margin-top: 10px; }
+.mini b { color: var(--text); }
+
+/* Juego */
+.hud { display: flex; align-items: center; gap: 10px; margin: 4px 0 8px; }
+.hud .score { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.hud .combo { font-size: 13px; font-weight: 900; padding: 4px 9px; border-radius: 99px; background: var(--bg3); color: var(--muted); transition: transform .2s; }
+.hud .combo.hot { background: linear-gradient(90deg, #f97316, #ef4444); color: #fff; }
+.hud .combo.pop { transform: scale(1.25); }
+.hud .lives { margin-left: auto; font-size: 18px; letter-spacing: 1px; white-space: nowrap; }
+.lvl { display: flex; justify-content: space-between; align-items: center; font-size: 12px; color: var(--muted); font-weight: 800; text-transform: uppercase; letter-spacing: .05em; }
+.dots { display: flex; gap: 4px; margin: 8px 0 14px; }
+.dots span { flex: 1; height: 6px; border-radius: 99px; background: var(--line); }
+.dots span.ok { background: var(--ok2); } .dots span.bad { background: var(--bad); } .dots span.cur { background: var(--chord); }
+.stage { text-align: center; }
+.disc { width: 168px; height: 168px; border-radius: 50%; margin: 6px auto 12px; border: 0; position: relative; display: block;
+    background: radial-gradient(circle at 50% 50%, #fbbf24 0 17%, #111 17.5% 19%, transparent 19.5%), repeating-radial-gradient(circle at 50% 50%, #151515 0 2px, #222 2px 4px);
+    box-shadow: 0 10px 40px rgba(0,0,0,.5), 0 0 0 6px rgba(255,255,255,.04); }
+.disc::after { content: '▶'; position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; color: #1a1200; padding-left: 4px; }
+.disc.spin { animation: spin 1.6s linear infinite; }
+.disc.spin::after { content: '♪'; padding-left: 0; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.prompt { font-size: 18px; font-weight: 800; line-height: 1.35; margin: 0 0 14px; min-height: 48px; }
+.typetag { display: inline-block; font-size: 12px; font-weight: 800; padding: 3px 10px; border-radius: 99px; background: var(--bg3); color: var(--chord); margin-bottom: 8px; }
+.opts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.opt { min-height: 60px; border-radius: 14px; border: 2px solid var(--line2); background: var(--bg3); font-weight: 800; font-size: 16px; padding: 6px 10px; line-height: 1.2; transition: transform .1s, background .2s, border-color .2s; }
+.opt small { display: block; font-size: 11px; color: var(--muted); font-weight: 700; margin-top: 2px; }
+.opt:active { transform: scale(.97); }
+.opt.right { background: rgba(34,197,94,.22); border-color: var(--ok2); }
+.opt.wrong { background: rgba(239,68,68,.22); border-color: var(--bad); }
+.opt:disabled { cursor: default; }
+.opt:disabled:not(.right):not(.wrong) { opacity: .5; }
+.pad { display: grid; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); gap: 8px; }
+.pad .opt { min-height: 64px; font-size: 20px; }
+.slots { display: flex; justify-content: center; gap: 8px; margin: 0 0 12px; min-height: 40px; flex-wrap: wrap; }
+.slots span { width: 40px; height: 40px; border-radius: 50%; border: 2px dashed var(--line2); display: flex; align-items: center; justify-content: center; font-weight: 900; }
+.slots span.f { border-style: solid; border-color: var(--chord); background: rgba(251,191,36,.15); }
+.slots span.ok { border-color: var(--ok2); background: rgba(34,197,94,.2); } .slots span.bad { border-color: var(--bad); background: rgba(239,68,68,.2); }
+.fb { margin-top: 14px; border-radius: 14px; padding: 12px 14px; text-align: left; font-size: 15px; line-height: 1.5; }
+.fb.ok { background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.4); }
+.fb.bad { background: rgba(239,68,68,.1); border: 1px solid rgba(239,68,68,.4); }
+.fb h4 { margin: 0 0 4px; font-size: 17px; }
+.fb .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.shake { animation: shake .35s; }
+@keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
+/* Pantallas de nivel */
+.venue { text-align: center; padding: 10px 0; }
+.venue .em { font-size: 64px; line-height: 1; filter: drop-shadow(0 8px 24px rgba(251,191,36,.35)); }
+.venue h2 { margin: 10px 0 2px; font-size: 26px; letter-spacing: -.02em; }
+.venue .sub { color: var(--muted); font-weight: 700; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 12px 0; }
+.chip { padding: 6px 12px; border-radius: 99px; background: var(--bg3); border: 1px solid var(--line2); font-weight: 800; font-size: 13px; }
+.boss { display: inline-block; margin-top: 6px; padding: 4px 12px; border-radius: 99px; background: linear-gradient(90deg, #ef4444, #f97316); color: #fff; font-weight: 900; font-size: 12px; letter-spacing: .06em; }
+.stars { font-size: 40px; letter-spacing: 6px; margin: 6px 0; color: var(--chord); text-shadow: 0 0 18px rgba(251,191,36,.5); }
+.stars .off { opacity: .2; }
+.sum { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; text-align: left; max-width: 320px; margin: 12px auto; font-size: 15px; }
+.sum b { text-align: right; font-variant-numeric: tabular-nums; }
+.sum .tot { border-top: 1px solid var(--line2); padding-top: 6px; font-size: 18px; }
+.big-score { font-size: 46px; font-weight: 900; letter-spacing: -.03em; margin: 4px 0; font-variant-numeric: tabular-nums; }
+.record { display: inline-block; padding: 4px 12px; border-radius: 99px; background: linear-gradient(90deg, #fbbf24, #f472b6); color: #1a1200; font-weight: 900; font-size: 13px; animation: pulse 1s infinite alternate; }
+@keyframes pulse { to { transform: scale(1.08); } }
+.seg { display: flex; background: var(--bg); border: 1px solid var(--line2); border-radius: 12px; padding: 3px; gap: 3px; flex-wrap: wrap; }
+.seg button { flex: 1; min-height: 42px; border: 0; border-radius: 9px; background: transparent; font-weight: 800; font-size: 14px; color: var(--muted); }
+.seg button.on { background: var(--bg3); color: var(--text); box-shadow: 0 0 0 1px var(--line2); }
+.tgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+.tgrid button { min-height: 56px; border-radius: 14px; border: 2px solid var(--line2); background: var(--bg3); font-weight: 800; }
+.tgrid button.on { border-color: var(--accent); background: rgba(59,130,246,.18); }
+.statrow { display: grid; grid-template-columns: 1fr 120px 46px; gap: 8px; align-items: center; font-size: 14px; margin: 6px 0; }
+.statrow .bar { height: 10px; background: var(--bg); border-radius: 99px; overflow: hidden; border: 1px solid var(--line); }
+.statrow .bar i { display: block; height: 100%; border-radius: 99px; }
+.ach { display: grid; grid-template-columns: 40px 1fr; gap: 10px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.ach .i { font-size: 26px; text-align: center; } .ach.off { opacity: .35; filter: grayscale(1); }
+.ach b { display: block; font-size: 15px; } .ach small { color: var(--muted); }
+
+.float-pts { position: fixed; z-index: 150; font-weight: 900; font-size: 24px; color: var(--ok2); pointer-events: none; transform: translate(-50%, -50%); animation: floatUp 1s ease-out forwards; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
+@keyframes floatUp { to { transform: translate(-50%, -140%); opacity: 0; } }
+#toasts { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 160; display: grid; gap: 8px; width: min(92vw, 420px); }
+.toast { color: #fff; background: linear-gradient(135deg, #1e293b, #312e81); border: 1px solid #6366f1; border-radius: 14px; padding: 12px 14px; font-weight: 800; box-shadow: 0 10px 30px rgba(0,0,0,.5); animation: tin .3s; }
+.toast.out { opacity: 0; transform: translateY(-10px); transition: .4s; }
+@keyframes tin { from { opacity: 0; transform: translateY(-10px); } }
+.foot { margin-top: 24px; text-align: center; font-size: 13px; color: var(--dim); }
+.foot a { color: var(--chord); }
+.modal-bg { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.75); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { background: var(--bg2); border: 1px solid var(--line2); border-radius: 18px; width: 100%; max-width: 460px; padding: 18px; max-height: 88vh; overflow-y: auto; }
+.modal h3 { margin: 0 0 10px; font-size: 21px; }
+.modal p { color: var(--text2); font-size: 15px; line-height: 1.55; margin: 0 0 10px; }
+.tdots { display: flex; gap: 6px; } .tdots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line2); } .tdots span.on { background: var(--accent); }
+.tut-icon { font-size: 40px; margin: 10px 0 4px; }
+.kbd { font-size: 12px; color: var(--dim); text-align: center; margin-top: 12px; }
+@media (max-width: 380px) { .opt { font-size: 15px; } .disc { width: 148px; height: 148px; } .hud .score { font-size: 22px; } }
+@media (hover: none) { .kbd { display: none; } }
+
+.logo span { background: linear-gradient(90deg, #fde047, #a3e635, #5eead4); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.sky { position: relative; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); margin-bottom: 10px; transition: background 1s; }
+.sky .stars-bg { position: absolute; inset: 0; pointer-events: none; opacity: .6; background-image: radial-gradient(1px 1px at 20% 30%, #fff, transparent), radial-gradient(1px 1px at 70% 20%, #fff, transparent), radial-gradient(1.5px 1.5px at 40% 80%, #fff, transparent), radial-gradient(1px 1px at 85% 65%, #fff, transparent), radial-gradient(1px 1px at 10% 70%, #fff, transparent), radial-gradient(1.5px 1.5px at 55% 45%, #fff, transparent); }
+#board { display: block; width: 100%; height: auto; position: relative; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#board text { font-family: inherit; pointer-events: none; }
+#board .cell { fill: transparent; cursor: pointer; }
+#board .cell.dead { cursor: default; }
+@media (hover: hover) { #board .cell.live:hover { fill: rgba(255,255,255,.06); } }
+.flypos { transition: transform .55s cubic-bezier(.4,1.6,.5,1); }
+.fly { cursor: pointer; }
+.fly .halo { animation: twinkle 1.4s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+@keyframes twinkle { 0%, 100% { opacity: .35; transform: scale(.8); } 50% { opacity: .95; transform: scale(1.15); } }
+.fly.caught { pointer-events: none; animation: caught .6s ease-in forwards; }
+@keyframes caught { to { opacity: 0; transform: translateY(-40px) scale(.4); } }
+.fly.miss .core { fill: #ef4444 !important; } .fly.miss { pointer-events: none; animation: flee .7s ease-in forwards; }
+@keyframes flee { 30% { transform: translateX(6px); } 60% { transform: translateX(-6px); } to { opacity: 0; transform: translate(30px, -30px) scale(.3); } }
+.fly.reveal .halo { animation: none; opacity: .9; }
+.moon { filter: drop-shadow(0 0 10px rgba(254,240,138,.7)); }
+.timer { height: 8px; border-radius: 99px; background: var(--line); overflow: hidden; margin: 0 0 10px; }
+.timer i { display: block; height: 100%; width: 100%; border-radius: 99px; background: linear-gradient(90deg, #22c55e, #fde047); transform-origin: left; }
+.timer.low i { background: linear-gradient(90deg, #ef4444, #f97316); }
+.qcard { background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; text-align: center; }
+.qcard .prompt { margin: 6px 0 0; min-height: 0; font-size: 17px; }
+.need { font-size: 13px; color: var(--muted); font-weight: 800; margin-top: 4px; }
+.msg { min-height: 24px; text-align: center; font-weight: 800; font-size: 15px; margin: 6px 0; }
+.msg.ok { color: var(--ok2); } .msg.bad { color: var(--badtxt); }
+.explain { font-size: 14px; color: var(--text2); text-align: center; line-height: 1.45; margin: 4px 0 8px; min-height: 20px; }
+.ta { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; color: var(--chord); }
+select.tun { font-size: 15px; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 8px 10px; min-height: 42px; width: 100%; color-scheme: dark; }
+/* ---- Modo claro (las variables oscuras de arriba se redefinen) ---- */
+:root { --text2: #cbd5e1; --badtxt: #fca5a5; --card-grad: linear-gradient(180deg, #17223b, #111a2e); --hoverline: #46598a; --shadow: rgba(0,0,0,.5); }
+:root[data-theme="light"] {
+    --bg: #f4f6fb; --bg2: #ffffff; --bg3: #eef2f8; --line: #e2e8f0; --line2: #cbd5e1;
+    --text: #0f172a; --text2: #334155; --muted: #5b6780; --dim: #7c879c;
+    --accent: #2563eb; --ok: #16a34a; --ok2: #15803d; --chord: #b45309; --warn: #c2410c;
+    --badtxt: #b91c1c; --card-grad: linear-gradient(180deg, #ffffff, #f3f6fb); --hoverline: #94a3b8; --shadow: rgba(15,23,42,.18);
+}
+.theme-btn { font-size: 18px; }
+:root[data-theme="light"] .logo span { background: linear-gradient(90deg, #ca8a04, #65a30d, #0d9488); -webkit-background-clip: text; background-clip: text; }
+.head-actions { display: flex; gap: 8px; align-items: center; }
+</style>
+</head>
+<body>
+<div class="app">
+    <div class="head">
+        <h1 class="logo"><span>Luciérnagas</span></h1>
+        <div style="display:flex; gap:8px;">
+            <button class="btn icon hidden" id="quitBtn" aria-label="Salir al menú">✕</button>
+            <button class="btn icon" id="helpBtn" aria-label="Cómo se juega">?</button>
+        </div>
+    </div>
+
+    <section id="scrHome">
+        <div class="card">
+            <div class="rank"><div class="ic" id="rkIcon">🎒</div><div style="flex:1;"><small>Tu rango de músico</small><b id="rkName">Aprendiz</b><div class="xpbar"><i id="rkBar" style="width:0%"></i></div><small id="rkNext"></small></div></div>
+        </div>
+        <div class="menu">
+            <button class="btn primary big" id="startBtn">🌙 Salir a cazar</button>
+            <button class="btn big hidden" id="contBtn"></button>
+            <button class="btn gold big" id="dailyBtn">📅 La noche del día</button>
+            <div class="row2">
+                <button class="btn" id="timeBtn">⏱️ Contrarreloj</button>
+                <button class="btn" id="achBtn">🏅 Logros <span class="muted small" id="achCount"></span></button>
+            </div>
+        </div>
+        <div class="card" style="margin-top:12px;">
+            <label class="small muted" for="tuning" style="display:block; font-weight:800; margin-bottom:6px;">AFINACIÓN DE TU GUITARRA</label>
+            <select class="tun" id="tuning"></select>
+            <div class="small muted" style="margin-top:6px;">Se comparte con el Diapasón y el Diccionario de acordes.</div>
+        </div>
+        <div class="mini"><span>Récord: <b id="bestScore">0</b></span><span>Noche más alta: <b id="bestLevel">0</b></span><span>Contrarreloj: <b id="bestTime">0</b></span><span>Hoy: <b id="dailyInfo">—</b></span></div>
+    </section>
+
+    <section id="scrIntro" class="hidden">
+        <div class="card venue">
+            <div class="em" id="vIcon">🌇</div>
+            <h2 id="vName"></h2>
+            <div class="sub" id="vLevel"></div>
+            <div id="vBoss" class="boss hidden">🌕 NOCHE DE LUNA LLENA · PUNTOS ×2</div>
+            <div class="chips" id="vTypes"></div>
+            <p class="muted small" id="vTip" style="margin:0 0 14px;"></p>
+            <button class="btn primary big" id="goBtn">¡A cazar!</button>
+        </div>
+    </section>
+
+    <section id="scrPlay" class="hidden">
+        <div class="hud"><div class="score" id="hScore">0</div><div class="combo" id="hCombo">×1</div><div class="lives" id="hLives"></div></div>
+        <div class="lvl"><span id="hLevel"></span><span id="hQ"></span></div>
+        <div class="dots" id="hDots"></div>
+        <div class="qcard"><span class="typetag" id="qType"></span><p class="prompt" id="qPrompt" aria-live="polite"></p><div class="need" id="qNeed"></div></div>
+        <div class="timer" id="timer"><i id="timerBar"></i></div>
+        <div class="sky" id="sky"><div class="stars-bg"></div><svg id="board" role="group" aria-label="Mástil con luciérnagas"></svg></div>
+        <div class="opts hidden" id="choices"></div>
+        <div class="msg" id="msg" aria-live="polite"></div>
+        <div class="explain" id="explain"></div>
+        <div style="text-align:center;"><button class="btn primary hidden" id="nextBtn">Siguiente →</button></div>
+    </section>
+
+    <section id="scrEnd" class="hidden">
+        <div class="card venue">
+            <div class="stars" id="eStars"></div>
+            <h2 id="eTitle"></h2>
+            <div class="sum" id="eSum"></div>
+            <div id="eNext" class="muted small" style="margin-bottom:12px;"></div>
+            <button class="btn primary big" id="nextLvlBtn">Siguiente noche →</button>
+        </div>
+    </section>
+
+    <section id="scrOver" class="hidden">
+        <div class="card venue">
+            <div class="em" id="oIcon">🌙</div>
+            <h2 id="oTitle"></h2>
+            <div class="big-score" id="oScore">0</div>
+            <div id="oRecord"></div>
+            <div class="sum" id="oSum"></div>
+            <div id="oRank" style="margin:6px 0 14px;"></div>
+            <div class="menu"><button class="btn primary big" id="againBtn">🔁 Jugar de nuevo</button><button class="btn" id="homeBtn">Menú</button></div>
+        </div>
+    </section>
+
+    <p class="foot">Un juego de <a href="https://glfurlani-web.web.app/" target="_blank" rel="noopener">Germán Furlani</a>.<br><br>
+        ¿Te divierte? <a href="https://cafecito.app/glfurlani" target="_blank" rel="noopener">☕ Invitame un cafecito</a></p>
+</div>
+<div id="modalRoot"></div>
+<script>
+// ================== AFINACIONES DE GUITARRA (compartido entre Diapasón y Acordes) ==================
+// Alturas MIDI de la 6ª (grave) a la 1ª (aguda). Se guarda en el navegador y vale para todas las apps del sitio.
+const STD_TUNING = [40, 45, 50, 55, 59, 64];
+const TUNINGS = [
+    { id: 'std', name: 'Estándar', m: [40, 45, 50, 55, 59, 64] },
+    { id: 'half', name: 'Medio tono abajo', m: [39, 44, 49, 54, 58, 63] },
+    { id: 'whole', name: 'Un tono abajo', m: [38, 43, 48, 53, 57, 62] },
+    { id: 'dropd', name: 'Drop D', m: [38, 45, 50, 55, 59, 64] },
+    { id: 'dropc', name: 'Drop C', m: [36, 43, 48, 53, 57, 62] },
+    { id: 'ddropd', name: 'Doble Drop D', m: [38, 45, 50, 55, 59, 62] },
+    { id: 'dadgad', name: 'DADGAD', m: [38, 45, 50, 55, 57, 62] },
+    { id: 'openg', name: 'Open G', m: [38, 43, 50, 55, 59, 62] },
+    { id: 'opend', name: 'Open D', m: [38, 45, 50, 54, 57, 62] },
+    { id: 'opene', name: 'Open E', m: [40, 47, 52, 56, 59, 64] },
+    { id: 'openc', name: 'Open C', m: [36, 43, 48, 55, 60, 64] },
+    { id: 'custom', name: 'Personalizada', m: null }
+];
+const T_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const tuningNotes = m => m.map(x => T_NAMES[((x % 12) + 12) % 12]);
+// ¿Todas las cuerdas bajaron (o subieron) lo mismo? Entonces las formas de siempre siguen sirviendo.
+function tuningShift(m) { const d = m[0] - STD_TUNING[0]; return m.every((x, i) => x - STD_TUNING[i] === d) ? d : null; }
+// "D A D G B E" → alturas, cada cuerda lo más cerca posible de la estándar (entre 6 semitonos abajo y 5 arriba)
+function parseTuningText(text) {
+    const toks = String(text || '').replace(/♭/g, 'b').replace(/♯/g, '#').trim().split(/[\s,-]+/).filter(Boolean);
+    if (toks.length !== 6) return null;
+    const out = [];
+    for (let i = 0; i < 6; i++) {
+        const m = /^([A-Ga-g])(#|b)?$/.exec(toks[i]); if (!m) return null;
+        const pc = (({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 })[m[1].toUpperCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12) % 12;
+        let best = null; for (let d = -6; d <= 5; d++) { const x = STD_TUNING[i] + d; if (((x % 12) + 12) % 12 === pc) best = x; }
+        out.push(best);
+    }
+    return out;
+}
+function loadTuning() {
+    try {
+        const t = JSON.parse(localStorage.getItem('guitar_tuning') || 'null');
+        if (t && Array.isArray(t.m) && t.m.length === 6 && t.m.every(x => Number.isInteger(x) && x >= 28 && x <= 72) && TUNINGS.some(p => p.id === t.id)) return t;
+    } catch (e) {}
+    return { id: 'std', m: STD_TUNING.slice() };
+}
+function saveTuning(t) { try { localStorage.setItem('guitar_tuning', JSON.stringify({ id: t.id, m: t.m })); } catch (e) {} }
+function tuningLabel(t) { const p = TUNINGS.find(x => x.id === t.id); return `${p ? p.name : 'Personalizada'} (${tuningNotes(t.m).join(' ')})`; }
+
+</script>
+<script>
+// ================== SONIDO DE GUITARRA (cuerda pulsada + caja de resonancia) ==================
+// 1) La cuerda: Karplus-Strong afinado (la parte fraccionaria del período se corrige con un pasa-todo).
+// 2) El punto de púa: se pulsa a ~1/8 del puente, eso apaga algunos armónicos y da el timbre de guitarra.
+// 3) La caja: las resonancias de la madera y del aire se agregan con una respuesta al impulso (ConvolverNode).
+function renderPluck(freq, sr, dur, bright, pickPos) {
+    const P = sr / freq; let L = Math.floor(P - 0.5), d = P - 0.5 - L;
+    if (d < 0.1) { L -= 1; d += 1; }
+    const C = (1 - d) / (1 + d), line = new Float32Array(L), out = new Float32Array(Math.floor(sr * dur));
+    // excitación: ruido suavizado según la fuerza del ataque
+    let lp = 0; const k = bright == null ? 0.5 : bright;
+    const exc = new Float32Array(L);
+    for (let i = 0; i < L; i++) { const r = Math.random() * 2 - 1; lp += k * (r - lp); exc[i] = lp; }
+    // punto de púa: filtro peine sobre la excitación (no cambia la afinación)
+    const M = Math.max(1, Math.round((pickPos == null ? 0.13 : pickPos) * L));
+    for (let i = 0; i < L; i++) line[i] = exc[i] - exc[(i - M + L) % L];
+    let mean = 0; for (let i = 0; i < L; i++) mean += line[i]; mean /= L; for (let i = 0; i < L; i++) line[i] -= mean;
+    // las cuerdas graves suenan más tiempo que las agudas
+    const t60 = Math.max(1.3, 3.6 - freq / 380), decay = Math.pow(0.001, 1 / (freq * t60));
+    let idx = 0, prev = 0, ax = 0, ay = 0, peak = 0;
+    for (let n = 0; n < out.length; n++) {
+        const x = line[idx];
+        const avg = (0.5 * x + 0.5 * prev) * decay; prev = x;
+        const y = C * avg + ax - C * ay; ax = avg; ay = y;
+        line[idx] = y; out[n] = x; idx = idx + 1 === L ? 0 : idx + 1;
+        const a = Math.abs(x); if (a > peak) peak = a;
+    }
+    if (peak > 0) for (let n = 0; n < out.length; n++) out[n] /= peak;
+    const att = Math.floor(sr * 0.002); for (let n = 0; n < att; n++) out[n] *= n / att;           // sin "clic" al empezar
+    const fade = Math.floor(sr * 0.06); for (let n = 0; n < fade; n++) out[out.length - 1 - n] *= n / fade;
+    return out;
+}
+// Respuesta al impulso de una caja de guitarra acústica: resonancia del aire (~100 Hz), de la tapa y un poco de sala
+function bodyImpulse(sr) {
+    const len = Math.floor(sr * 0.9), ir = new Float32Array(len);
+    const modes = [[98, 0.07, 1.0], [196, 0.05, 0.8], [275, 0.04, 0.5], [390, 0.03, 0.45], [530, 0.025, 0.35], [790, 0.018, 0.25], [1150, 0.012, 0.18], [2400, 0.006, 0.1]];
+    ir[0] = 1;
+    modes.forEach(([f, tau, a]) => { const w = 2 * Math.PI * f / sr, n1 = Math.min(len, Math.floor(sr * tau * 7)); for (let n = 0; n < n1; n++) ir[n] += 0.12 * a * Math.exp(-n / (tau * sr)) * Math.sin(w * n); });
+    let lp = 0; for (let n = 0; n < len; n++) { lp += 0.25 * ((Math.random() * 2 - 1) - lp); ir[n] += 0.05 * lp * Math.exp(-n / (0.28 * sr)); } // sala chica
+    return ir;
+}
+// Salida de guitarra para Web Audio: lo que se conecte a .input suena con la caja y un poco de sala
+function makeGuitarOut(ctx) {
+    const input = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain(), conv = ctx.createConvolver();
+    const ir = bodyImpulse(ctx.sampleRate), b = ctx.createBuffer(1, ir.length, ctx.sampleRate); b.getChannelData(0).set(ir); conv.buffer = b;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.5;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.2;
+    dry.gain.value = 0.55; wet.gain.value = 0.75;
+    input.connect(dry); input.connect(conv); conv.connect(wet);
+    dry.connect(hp); wet.connect(hp); hp.connect(lp); lp.connect(comp); comp.connect(ctx.destination);
+    return { input };
+}
+
+</script>
+<script>
+// ================== NÚCLEO DE LOS JUEGOS (compartido por "Oído en Gira" y "Luciérnagas") ==================
+// Azar (con semilla para el desafío del día), perfil de músico (experiencia y rango, compartido entre juegos),
+// logros, sonido de guitarra y efectos visuales. Sin dependencias externas.
+
+// ---------- Azar ----------
+function mulberry32(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function makeRng(seed) {
+    const r = mulberry32(seed == null ? (Math.random() * 4294967296) >>> 0 : seed);
+    const R = {
+        next: r,
+        int: (a, b) => a + Math.floor(r() * (b - a + 1)),          // entero entre a y b, inclusive
+        pick: arr => arr[Math.floor(r() * arr.length)],
+        chance: p => r() < p,
+        shuffle: arr => { const a = arr.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; },
+        sample: (arr, n) => R.shuffle(arr).slice(0, n),
+        weighted: items => { const tot = items.reduce((s, x) => s + x[1], 0); let k = r() * tot; for (const [v, w] of items) { if ((k -= w) < 0) return v; } return items[items.length - 1][0]; }
+    };
+    return R;
+}
+// Semilla del día (hora de Argentina): todos juegan el mismo desafío ese día
+function todayKey() { const d = new Date(Date.now() - 3 * 3600 * 1000); return d.toISOString().slice(0, 10); }
+function seedFrom(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+// ---------- Guardado ----------
+const store = {
+    get(k, def) { try { const v = JSON.parse(localStorage.getItem(k) || 'null'); return v == null ? def : v; } catch (e) { return def; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+};
+
+// ---------- Perfil de músico: la experiencia se suma desde los dos juegos ----------
+const RANKS = [
+    [0, 'Aprendiz', '🎒'], [300, 'Músico de sala de ensayo', '🎸'], [1000, 'Músico de bar', '🍺'], [2500, 'Músico de sesión', '🎧'],
+    [5000, 'Músico de gira', '🚐'], [9000, 'Primera figura', '⭐'], [15000, 'Leyenda del under', '🔥'], [25000, 'Leyenda', '👑'], [40000, 'Mito viviente', '🌌']
+];
+function profile() { const p = store.get('furly_musico', null); return p && typeof p.xp === 'number' && p.xp >= 0 ? p : { xp: 0 }; }
+function rankFor(xp) { let i = 0; for (let k = 0; k < RANKS.length; k++) if (xp >= RANKS[k][0]) i = k; const cur = RANKS[i], nxt = RANKS[i + 1]; return { i, name: cur[1], icon: cur[2], from: cur[0], to: nxt ? nxt[0] : null, next: nxt ? nxt[1] : null, pct: nxt ? (xp - cur[0]) / (nxt[0] - cur[0]) : 1 }; }
+function addXp(n) { const p = profile(), before = rankFor(p.xp).i; p.xp = Math.max(0, Math.round(p.xp + n)); store.set('furly_musico', p); const r = rankFor(p.xp); return { xp: p.xp, rank: r, rankUp: r.i > before }; }
+
+// ---------- Sonido ----------
+const Snd = (() => {
+    let ctx = null, acoustic = null, electric = null, sfxOut = null;
+    const cache = new Map(), active = [];
+    function ac() {
+        if (!ctx) {
+            ctx = new (window.AudioContext || window.webkitAudioContext)();
+            acoustic = makeGuitarOut(ctx);
+            // "eléctrica limpia": sin caja, un poco más brillante
+            const g = ctx.createGain(), lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500; g.gain.value = 0.8;
+            g.connect(lp); lp.connect(ctx.destination); electric = { input: g };
+            sfxOut = ctx.createGain(); sfxOut.gain.value = 0.18; sfxOut.connect(ctx.destination);
+        }
+        if (ctx.state === 'suspended') ctx.resume();
+        return ctx;
+    }
+    function buf(freq, tone) {
+        const key = freq.toFixed(3) + tone;
+        if (cache.has(key)) return cache.get(key);
+        const c = ac(), d = renderPluck(freq, c.sampleRate, 2.8, tone === 'electric' ? 0.62 : 0.42, tone === 'electric' ? 0.2 : 0.13);
+        const b = c.createBuffer(1, d.length, c.sampleRate); b.getChannelData(0).set(d);
+        if (cache.size > 220) cache.delete(cache.keys().next().value);
+        cache.set(key, b); return b;
+    }
+    // una nota: midi (puede tener decimales para "desafinar"), cuándo (segundos desde ahora), duración, volumen, timbre
+    function note(midi, when, dur, vel, tone) {
+        const c = ac(), t = c.currentTime + 0.03 + (when || 0), s = c.createBufferSource(), g = c.createGain();
+        s.buffer = buf(440 * Math.pow(2, (midi - 69) / 12), tone || 'acoustic');
+        const v = vel == null ? 0.5 : vel, d = dur || 1.6;
+        g.gain.setValueAtTime(v, t); g.gain.setValueAtTime(v, t + d); g.gain.linearRampToValueAtTime(0.0001, t + d + 0.12);
+        s.connect(g); g.connect((tone === 'electric' ? electric : acoustic).input); s.start(t); s.stop(t + d + 0.15);
+        active.push(s); return t;
+    }
+    function chord(midis, when, dur, tone, spread) { midis.forEach((m, i) => note(m, (when || 0) + i * (spread == null ? 0.018 : spread), dur, 0.5 / Math.sqrt(midis.length) + 0.12, tone)); }
+    function stop() { active.splice(0).forEach(s => { try { s.stop(); } catch (e) {} }); }
+    // efectos cortos (acierto, error, subir de nivel): suaves, para no cansar
+    function blip(freqs, type, len) {
+        const c = ac(), t0 = c.currentTime + 0.01;
+        freqs.forEach((f, i) => {
+            const o = c.createOscillator(), g = c.createGain(), t = t0 + i * (len * 0.6);
+            o.type = type; o.frequency.setValueAtTime(f, t);
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(1, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+            o.connect(g); g.connect(sfxOut); o.start(t); o.stop(t + len + 0.02);
+        });
+    }
+    const sfx = {
+        ok: () => blip([880, 1318.5], 'sine', 0.14),
+        bad: () => blip([196, 155.6], 'triangle', 0.2),
+        level: () => blip([523.3, 659.3, 784, 1046.5], 'sine', 0.16),
+        combo: () => blip([1046.5, 1568], 'sine', 0.1)
+    };
+    return { ac, note, chord, stop, sfx, now: () => (ctx ? ctx.currentTime : 0) };
+})();
+
+// ---------- Efectos visuales ----------
+function confetti(n) {
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const cv = document.createElement('canvas'), W = window.innerWidth, H = window.innerHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:200';
+    document.body.appendChild(cv); const g = cv.getContext('2d'); g.scale(dpr, dpr);
+    const cols = ['#fbbf24', '#22c55e', '#3b82f6', '#f472b6', '#c084fc', '#fb923c'];
+    const ps = Array.from({ length: n || 90 }, () => ({ x: W / 2 + (Math.random() - 0.5) * W * 0.3, y: H * 0.35, vx: (Math.random() - 0.5) * 9, vy: -Math.random() * 9 - 3, r: Math.random() * 6 + 3, c: cols[Math.floor(Math.random() * cols.length)], a: Math.random() * 6, va: (Math.random() - 0.5) * 0.3 }));
+    let f = 0;
+    (function step() {
+        g.clearRect(0, 0, W, H);
+        ps.forEach(p => { p.vy += 0.22; p.x += p.vx; p.y += p.vy; p.a += p.va; g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = p.c; g.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2); g.restore(); });
+        if (++f < 120) requestAnimationFrame(step); else cv.remove();
+    })();
+}
+function floatText(x, y, text, color) {
+    const d = document.createElement('div'); d.className = 'float-pts'; d.textContent = text; d.style.left = x + 'px'; d.style.top = y + 'px'; if (color) d.style.color = color;
+    document.body.appendChild(d); setTimeout(() => d.remove(), 1000);
+}
+function toast(html, ms) {
+    let box = document.getElementById('toasts'); if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+    const t = document.createElement('div'); t.className = 'toast'; t.textContent = html; box.appendChild(t);
+    setTimeout(() => { t.classList.add('out'); setTimeout(() => t.remove(), 400); }, ms || 2600);
+}
+
+// ---------- Logros ----------
+// defs: [{id, icon, name, desc}]. Devuelve los nuevos para mostrarlos.
+function makeAchievements(key, defs) {
+    const got = new Set(store.get(key, []));
+    return {
+        defs, has: id => got.has(id),
+        unlock(id) { if (got.has(id) || !defs.some(d => d.id === id)) return null; got.add(id); store.set(key, [...got]); const d = defs.find(x => x.id === id); toast(`${d.icon} ¡Logro! ${d.name}`, 3200); return d; },
+        count: () => got.size
+    };
+}
+
+
+</script>
+<script>
+// ================== LUCIÉRNAGAS: generador de oleadas (sin pantalla, se prueba aparte) ==================
+// Cuerdas: índice 0 = 6ª (grave) … 5 = 1ª (aguda). tuning = alturas MIDI de la 6ª a la 1ª.
+// Una oleada: { type, prompt, moon:{s,f}|null, flies:[{s,f,pc,ok}], need, choices, answer, T (segundos), points, explain, win:{lo,hi,strings} }
+
+const NN = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const NN_ES = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+const ENH = { 1: 'C♯ / D♭', 3: 'D♯ / E♭', 6: 'F♯ / G♭', 8: 'G♯ / A♭', 10: 'A♯ / B♭' };
+const noteLabel = pc => ENH[pc] || NN[pc];
+const IVS = [
+    { id: 'P8', s: 0, name: 'Octava', ab: '8ª' }, { id: 'P5', s: 7, name: 'Quinta justa', ab: '5ª J' }, { id: 'M3', s: 4, name: 'Tercera mayor', ab: '3ª M' },
+    { id: 'm3', s: 3, name: 'Tercera menor', ab: '3ª m' }, { id: 'P4', s: 5, name: 'Cuarta justa', ab: '4ª J' }, { id: 'M2', s: 2, name: 'Segunda mayor', ab: '2ª M' },
+    { id: 'M6', s: 9, name: 'Sexta mayor', ab: '6ª M' }, { id: 'm2', s: 1, name: 'Segunda menor', ab: '2ª m' }, { id: 'm7', s: 10, name: 'Séptima menor', ab: '7ª m' },
+    { id: 'm6', s: 8, name: 'Sexta menor', ab: '6ª m' }, { id: 'M7', s: 11, name: 'Séptima mayor', ab: '7ª M' }, { id: 'TT', s: 6, name: 'Tritono', ab: 'TT' }
+];
+const CHORD_T = [
+    { name: 'mayor', iv: [4, 7], lab: 'la 3ª mayor y la 5ª' }, { name: 'menor', iv: [3, 7], lab: 'la 3ª menor y la 5ª' },
+    { name: 'de séptima (dominante)', iv: [4, 7, 10], lab: 'la 3ª, la 5ª y la ♭7' }, { name: 'menor séptima', iv: [3, 7, 10], lab: 'la ♭3, la 5ª y la ♭7' },
+    { name: 'séptima mayor', iv: [4, 7, 11], lab: 'la 3ª, la 5ª y la 7ª mayor' }, { name: 'disminuido', iv: [3, 6], lab: 'la ♭3 y la ♭5' }
+];
+const WTYPES = {
+    catch: { name: 'Cazá el intervalo', icon: '🌙', from: 0, base: 100 },
+    name: { name: '¿Qué nota es?', icon: '🔤', from: 0, base: 80 },
+    which: { name: '¿Qué intervalo forman?', icon: '📐', from: 2, base: 100 },
+    all: { name: 'Cazalas todas', icon: '🫙', from: 3, base: 60 },
+    chord: { name: 'Armá el acorde', icon: '🎸', from: 5, base: 70 },
+    free: { name: 'Encontrala vos', icon: '🔦', from: 7, base: 140 }
+};
+const clampL = (x, a, b) => Math.max(a, Math.min(b, x));
+const pcAt = (tuning, s, f) => (tuning[s] + f) % 12;
+
+// Zona del mástil que se ve, cuerdas activas y parámetros según la dificultad
+function windowFor(R, d) {
+    const V = clampL(4 + Math.floor(d / 3), 4, 7);                 // trastes visibles además del primero
+    const lo = d < 4 ? 0 : R.int(0, 15 - V), hi = lo + V;
+    const nStr = clampL(3 + Math.floor(d / 2), 3, 6), first = R.int(0, 6 - nStr);
+    const strings = Array.from({ length: nStr }, (_, i) => first + i);
+    return { lo, hi, strings };
+}
+function cellsIn(win) { const c = []; win.strings.forEach(s => { for (let f = win.lo; f <= win.hi; f++) c.push({ s, f }); }); return c; }
+const ivPool = d => IVS.slice(0, clampL(3 + Math.floor(d / 1.5), 3, 12));
+const lifeFor = d => clampL(10 - d * 0.28, 3.8, 10);
+const ptsW = (t, d, k) => Math.round(WTYPES[t].base * (k || 1) * (1 + d * 0.06));
+
+// Pone luciérnagas: todas las "correctas" pedidas + señuelos, sin repetir casillas ni pisar la luna
+function placeFlies(R, tuning, win, moon, okPcs, nOk, nTotal, allOk) {
+    const cells = R.shuffle(cellsIn(win).filter(c => !moon || c.s !== moon.s || c.f !== moon.f));
+    const okCells = cells.filter(c => okPcs.has(pcAt(tuning, c.s, c.f))), badCells = cells.filter(c => !okPcs.has(pcAt(tuning, c.s, c.f)));
+    const chosenOk = allOk ? okCells : okCells.slice(0, nOk);
+    const flies = chosenOk.map(c => ({ s: c.s, f: c.f, pc: pcAt(tuning, c.s, c.f), ok: true }))
+        .concat(badCells.slice(0, Math.max(0, nTotal - chosenOk.length)).map(c => ({ s: c.s, f: c.f, pc: pcAt(tuning, c.s, c.f), ok: false })));
+    return R.shuffle(flies);
+}
+function pickMoon(R, tuning, win) {
+    const cells = cellsIn(win), mid = cells.filter(c => c.f > win.lo && c.f < win.hi);
+    const c = R.pick(mid.length ? mid : cells); return { s: c.s, f: c.f, pc: pcAt(tuning, c.s, c.f), midi: tuning[c.s] + c.f };
+}
+
+const WGEN = {
+    catch(R, d, tuning) {
+        for (let tries = 0; tries < 30; tries++) {
+            const win = windowFor(R, d), moon = pickMoon(R, tuning, win), iv = R.pick(ivPool(d)), target = (moon.pc + iv.s) % 12;
+            const okSet = new Set([target]), n = clampL(3 + Math.floor(d / 2), 3, 9);
+            const flies = placeFlies(R, tuning, win, moon, okSet, 1, n);
+            if (!flies.some(f => f.ok) || flies.length < 3) continue;
+            return { type: 'catch', prompt: iv.s === 0 ? `Atrapá la otra ${noteLabel(moon.pc)} (la octava de la luna)` : `Atrapá la ${iv.name.toLowerCase()} de la luna`, win, moon, flies, need: 1, T: lifeFor(d),
+                points: ptsW('catch', d), target, iv, explain: `La luna es ${noteLabel(moon.pc)}; su ${iv.name.toLowerCase()} es ${noteLabel(target)} (${iv.s || 12} semitonos). Vale en cualquier octava.`, hop: d >= 8 };
+        }
+        return null;
+    },
+    name(R, d, tuning) {
+        const win = windowFor(R, d), c = R.pick(cellsIn(win)), pc = pcAt(tuning, c.s, c.f);
+        const n = clampL(3 + Math.floor(d / 4), 3, 6), others = R.sample([...Array(12).keys()].filter(x => x !== pc), n - 1);
+        const choices = R.shuffle([pc].concat(others)).map(x => ({ id: String(x), label: noteLabel(x), sub: NN_ES[x] }));
+        return { type: 'name', prompt: '¿Qué nota es la luciérnaga?', win, moon: null, flies: [{ s: c.s, f: c.f, pc, ok: true, still: true }], need: 0, choices, answer: String(pc), T: lifeFor(d) + 1,
+            points: ptsW('name', d, n / 4), explain: `Es ${noteLabel(pc)} (${NN_ES[pc]}): cuerda ${6 - c.s}, traste ${c.f}.` };
+    },
+    which(R, d, tuning) {
+        for (let tries = 0; tries < 30; tries++) {
+            const win = windowFor(R, d), moon = pickMoon(R, tuning, win), pool = ivPool(Math.max(d, 2)), iv = R.pick(pool);
+            const target = (moon.pc + iv.s) % 12, cand = cellsIn(win).filter(c => pcAt(tuning, c.s, c.f) === target && !(c.s === moon.s && c.f === moon.f) && Math.abs(c.f - moon.f) <= 4 && Math.abs(c.s - moon.s) <= 3);
+            if (!cand.length) continue;
+            const c = R.pick(cand), n = Math.min(pool.length, 3 + Math.floor(d / 4), 6);
+            const choices = R.shuffle([iv].concat(R.sample(pool.filter(x => x !== iv), n - 1))).map(x => ({ id: x.id, label: x.name, sub: x.ab }));
+            return { type: 'which', prompt: '¿Qué intervalo hay de la luna a la luciérnaga?', win, moon, flies: [{ s: c.s, f: c.f, pc: target, ok: true, still: true }], need: 0, choices, answer: iv.id, T: lifeFor(d) + 1,
+                points: ptsW('which', d), explain: `De ${noteLabel(moon.pc)} a ${noteLabel(target)} hay una ${iv.name.toLowerCase()}. Memorizá la forma: en el mástil, cada intervalo tiene su "dibujo".` };
+        }
+        return null;
+    },
+    all(R, d, tuning) {
+        for (let tries = 0; tries < 30; tries++) {
+            const win = windowFor(R, d), byNote = R.chance(0.5);
+            let target, prompt, moon = null;
+            if (byNote) { const c = R.pick(cellsIn(win)); target = pcAt(tuning, c.s, c.f); prompt = `Atrapá todas las ${noteLabel(target)} (${NN_ES[target]})`; }
+            else { moon = pickMoon(R, tuning, win); const iv = R.pick(ivPool(d).filter(x => x.s)); target = (moon.pc + iv.s) % 12; prompt = `Atrapá todas las ${iv.name.toLowerCase()}s de la luna`; }
+            const okCount = cellsIn(win).filter(c => pcAt(tuning, c.s, c.f) === target && !(moon && c.s === moon.s && c.f === moon.f)).length;
+            if (okCount < 2 || okCount > 6) continue;
+            const flies = placeFlies(R, tuning, win, moon, new Set([target]), okCount, okCount + clampL(2 + Math.floor(d / 3), 2, 6), true);
+            return { type: 'all', prompt, win, moon, flies, need: okCount, T: lifeFor(d) + okCount * 1.6, points: ptsW('all', d, okCount), target,
+                explain: `Había ${okCount} ${noteLabel(target)} en esta zona. Las notas se repiten cada 12 trastes, y entre cuerdas vecinas casi siempre 5 trastes más atrás.` };
+        }
+        return null;
+    },
+    chord(R, d, tuning) {
+        for (let tries = 0; tries < 40; tries++) {
+            const win = windowFor(R, Math.max(d, 6)), moon = pickMoon(R, tuning, win);
+            const ch = R.pick(CHORD_T.slice(0, clampL(2 + Math.floor((d - 5) / 2), 2, CHORD_T.length)));
+            const pcs = ch.iv.map(i => (moon.pc + i) % 12), okSet = new Set(pcs);
+            const avail = pcs.map(pc => cellsIn(win).filter(c => pcAt(tuning, c.s, c.f) === pc && !(c.s === moon.s && c.f === moon.f)));
+            if (avail.some(a => !a.length)) continue;
+            // una luciérnaga por cada nota del acorde (la más cercana a la luna) + señuelos
+            const okFlies = avail.map(a => a.sort((x, y) => (Math.abs(x.f - moon.f) + Math.abs(x.s - moon.s)) - (Math.abs(y.f - moon.f) + Math.abs(y.s - moon.s)))[0]);
+            const used = new Set(okFlies.map(c => c.s + ':' + c.f));
+            const bad = R.shuffle(cellsIn(win).filter(c => !okSet.has(pcAt(tuning, c.s, c.f)) && !used.has(c.s + ':' + c.f) && !(c.s === moon.s && c.f === moon.f))).slice(0, clampL(2 + Math.floor(d / 3), 2, 6));
+            const flies = R.shuffle(okFlies.map(c => ({ s: c.s, f: c.f, pc: pcAt(tuning, c.s, c.f), ok: true })).concat(bad.map(c => ({ s: c.s, f: c.f, pc: pcAt(tuning, c.s, c.f), ok: false }))));
+            return { type: 'chord', prompt: `Armá el acorde ${ch.name} de la luna: atrapá ${ch.lab}`, win, moon, flies, need: okFlies.length, T: lifeFor(d) + 3 + pcs.length, points: ptsW('chord', d, pcs.length),
+                chordPcs: pcs, explain: `Acorde ${noteLabel(moon.pc)} ${ch.name}: ${[moon.pc].concat(pcs).map(noteLabel).join(' – ')}.` };
+        }
+        return null;
+    },
+    free(R, d, tuning) {
+        for (let tries = 0; tries < 30; tries++) {
+            const win = windowFor(R, d), moon = pickMoon(R, tuning, win), iv = R.pick(ivPool(d).filter(x => x.s)), target = (moon.pc + iv.s) % 12;
+            const okCells = cellsIn(win).filter(c => pcAt(tuning, c.s, c.f) === target);
+            if (!okCells.length) continue;
+            return { type: 'free', prompt: `Sin ayuda: tocá en el mástil una ${iv.name.toLowerCase()} de la luna`, win, moon, flies: [], need: 1, okCells, T: lifeFor(d) + 2, points: ptsW('free', d), target, iv,
+                explain: `La ${iv.name.toLowerCase()} de ${noteLabel(moon.pc)} es ${noteLabel(target)}; en esta zona estaba en: ${okCells.map(c => `cuerda ${6 - c.s} traste ${c.f}`).join(', ')}.` };
+        }
+        return null;
+    }
+};
+function unlockedW(d) { return Object.keys(WTYPES).filter(t => d >= WTYPES[t].from); }
+
+const NIGHTS = [
+    { name: 'Atardecer', icon: '🌇', sky: ['#3b1d3a', '#0b1120'], fly: '#fde047' }, { name: 'Primera estrella', icon: '⭐', sky: ['#1e1b4b', '#0b1120'], fly: '#a3e635' },
+    { name: 'Noche de verano', icon: '🌌', sky: ['#082f49', '#020617'], fly: '#5eead4' }, { name: 'Luna llena', icon: '🌕', sky: ['#1f2937', '#030712'], fly: '#fbbf24' },
+    { name: 'Tormenta eléctrica', icon: '⛈️', sky: ['#172554', '#020617'], fly: '#93c5fd' }, { name: 'Aurora austral', icon: '🌠', sky: ['#064e3b', '#020617'], fly: '#f0abfc' },
+    { name: 'Eclipse', icon: '🌑', sky: ['#18181b', '#000000'], fly: '#fb923c' }, { name: 'Lluvia de estrellas', icon: '☄️', sky: ['#312e81', '#020617'], fly: '#fef08a' }
+];
+function nightFor(level) { const i = Math.floor((level - 1) / 5), n = NIGHTS[i % NIGHTS.length], lap = Math.floor(i / NIGHTS.length); return Object.assign({}, n, { name: n.name + (lap ? ' ' + ['', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][Math.min(lap, 9)] : '') }); }
+
+function genWave(R, d, tuning, types) {
+    for (let k = 0; k < 20; k++) { const t = R.pick(types), w = WGEN[t](R, d, tuning); if (w) return w; }
+    return WGEN.name(R, d, tuning);
+}
+function buildNight(level, R, tuning, prevTypes) {
+    const boss = level % 5 === 0, d = (level - 1) * 0.9 + (boss ? 1.5 : 0), un = unlockedW(d);
+    let types;
+    for (let i = 0; i < 8; i++) {
+        const n = boss ? Math.min(4, un.length) : d < 3 ? 2 : R.pick([2, 3]);
+        const set = new Set(); const w = un.map(t => [t, d - WTYPES[t].from < 2 ? 1.8 : 1]);
+        while (set.size < Math.min(n, un.length)) set.add(R.weighted(w.filter(([t]) => !set.has(t))));
+        types = [...set]; if (!prevTypes || types.slice().sort().join() !== prevTypes.slice().sort().join()) break;
+    }
+    const count = boss ? 10 : 8, waves = [];
+    for (let i = 0; i < count; i++) waves.push(genWave(R, d + i * 0.08, tuning, [types[i % types.length]].concat(types)));
+    return { level, boss, d, types, night: nightFor(level), waves: R.shuffle(waves) };
+}
+function buildDailyNight(R, tuning) {
+    const waves = []; for (let i = 0; i < 12; i++) { const d = 1 + i * 0.85; waves.push(genWave(R, d, tuning, unlockedW(d))); }
+    return { daily: true, waves, night: { name: 'Noche del día', icon: '📅', sky: ['#1e1b4b', '#020617'], fly: '#fde047' } };
+}
+
+
+</script>
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const SVGNS = 'http://www.w3.org/2000/svg';
+function svg(tag, attrs, parent) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+const fmt = n => Math.round(n).toLocaleString('es-AR');
+const NAMES_ES = ['Do', 'Do♯', 'Re', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+const SHORT = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+
+// ---------- Afinación (compartida con las otras apps) ----------
+let TUN = loadTuning();
+function fillTuning() {
+    const sel = $('tuning'); sel.innerHTML = '';
+    TUNINGS.filter(t => t.m).forEach(t => sel.appendChild(new Option(`${t.name} (${tuningNotes(t.m).map(prettyNote).join(' ')})`, t.id)));
+    if (TUN.id === 'custom') sel.appendChild(new Option(`Personalizada (${tuningNotes(TUN.m).map(prettyNote).join(' ')})`, 'custom'));
+    sel.value = TUN.id;
+}
+$('tuning').onchange = () => { const p = TUNINGS.find(t => t.id === $('tuning').value); if (p && p.m) { TUN = { id: p.id, m: p.m.slice() }; saveTuning(TUN); } };
+function prettyNote(n) { return n.replace('#', '♯').replace(/([A-G])b/, '$1♭'); }
+
+// ---------- Guardado ----------
+const SAVE = Object.assign({ best: 0, bestLevel: 0, checkpoint: 1, bestTime: 0, daily: null, dailyDates: [], named: 0, chords: 0, frees: 0 }, store.get('luci_save', {}));
+['best', 'bestLevel', 'checkpoint', 'bestTime', 'named', 'chords', 'frees'].forEach(k => { if (!Number.isFinite(SAVE[k]) || SAVE[k] < 0) SAVE[k] = k === 'checkpoint' ? 1 : 0; });
+if (!Array.isArray(SAVE.dailyDates)) SAVE.dailyDates = [];
+const save = () => store.set('luci_save', SAVE);
+const ACH = makeAchievements('luci_ach', [
+    { id: 'first', icon: '✨', name: 'Primera luciérnaga', desc: 'Atrapá tu primera luciérnaga.' },
+    { id: 'streak10', icon: '🔥', name: 'Cazador', desc: 'Racha de 10 aciertos.' },
+    { id: 'streak25', icon: '🏹', name: 'Cazador experto', desc: 'Racha de 25 aciertos.' },
+    { id: 'perfect', icon: '💯', name: 'Noche perfecta', desc: 'Terminá una noche sin errores.' },
+    { id: 'moon', icon: '🌕', name: 'Luna llena', desc: 'Superá tu primera noche de luna llena (noche 5).' },
+    { id: 'n10', icon: '🌌', name: 'Noctámbulo', desc: 'Llegá a la noche 10.' },
+    { id: 'n20', icon: '🌠', name: 'Ave nocturna', desc: 'Llegá a la noche 20.' },
+    { id: 'n35', icon: '🦉', name: 'Búho sabio', desc: 'Llegá a la noche 35.' },
+    { id: 'fast', icon: '⚡', name: 'Visión nocturna', desc: 'Atrapá una luciérnaga en menos de un segundo.' },
+    { id: 'names30', icon: '🔤', name: 'Sé las notas', desc: 'Nombrá 30 notas del mástil.' },
+    { id: 'chords10', icon: '🎸', name: 'Armador de acordes', desc: 'Armá 10 acordes.' },
+    { id: 'free10', icon: '🔦', name: 'Sin ayuda', desc: 'Encontrá 10 intervalos sin luciérnagas.' },
+    { id: 'time20', icon: '⏱️', name: 'Contra el reloj', desc: 'Atrapá 20 en el contrarreloj.' },
+    { id: 'time40', icon: '🚀', name: 'Velocista', desc: 'Atrapá 40 en el contrarreloj.' },
+    { id: 'alt', icon: '🎛️', name: 'Otra afinación', desc: 'Jugá una noche con una afinación que no sea la estándar.' },
+    { id: 'daily', icon: '📅', name: 'Noche cumplida', desc: 'Completá la noche del día.' },
+    { id: 'daily5', icon: '🗓️', name: 'Constancia', desc: 'Completá 5 noches del día distintas.' },
+    { id: 'score20k', icon: '💰', name: '20.000 puntos', desc: 'Juntá 20.000 puntos en una partida.' }
+]);
+
+// ---------- Partida ----------
+let G = null;
+const MAX_LIVES = 5, XP_DIV = 25, TIME_LIMIT = 60;
+const scr = ['scrHome', 'scrIntro', 'scrPlay', 'scrEnd', 'scrOver'];
+function show(id) { scr.forEach(s => $(s).classList.toggle('hidden', s !== id)); $('quitBtn').classList.toggle('hidden', id === 'scrHome'); window.scrollTo({ top: 0 }); }
+function renderHome() {
+    stopWave();
+    const p = profile(), r = rankFor(p.xp);
+    $('rkIcon').textContent = r.icon; $('rkName').textContent = r.name; $('rkBar').style.width = Math.round(r.pct * 100) + '%';
+    $('rkNext').textContent = r.next ? `${fmt(p.xp)} XP · ${fmt(r.to - p.xp)} para "${r.next}"` : `${fmt(p.xp)} XP · ¡rango máximo!`;
+    $('bestScore').textContent = fmt(SAVE.best); $('bestLevel').textContent = SAVE.bestLevel; $('bestTime').textContent = SAVE.bestTime;
+    const today = todayKey(), dd = SAVE.daily && SAVE.daily.date === today ? SAVE.daily : null;
+    $('dailyInfo').textContent = dd ? `${fmt(dd.best)} pts` : 'sin jugar';
+    $('dailyBtn').textContent = dd ? `📅 La noche del día · tu mejor: ${fmt(dd.best)}` : '📅 La noche del día';
+    $('contBtn').classList.toggle('hidden', SAVE.checkpoint <= 1);
+    if (SAVE.checkpoint > 1) { const n = nightFor(SAVE.checkpoint); $('contBtn').textContent = `${n.icon} Seguir desde la noche ${SAVE.checkpoint} (${n.name})`; }
+    $('achCount').textContent = `${ACH.count()}/${ACH.defs.length}`;
+    TUN = loadTuning(); fillTuning();
+    show('scrHome');
+}
+function newGame(mode, extra) {
+    stopWave(); Snd.stop();
+    G = Object.assign({ mode, score: 0, lives: 3, combo: 0, maxCombo: 0, level: 0, wi: 0, caughtTotal: 0, correct: 0, total: 0, R: makeRng(mode === 'daily' ? seedFrom('luci' + todayKey() + TUN.m.join()) : null), prevTypes: null, xpRate: 1, tuning: TUN.m.slice() }, extra || {});
+    if (tuningShift(TUN.m) !== 0) ACH.unlock('alt');
+}
+function startCareer(from) { newGame('career', { level: from - 1 }); nextNight(); }
+function nextNight() {
+    G.level++; G.night = buildNight(G.level, G.R, G.tuning, G.prevTypes); G.prevTypes = G.night.types;
+    const n = G.night.night;
+    $('vIcon').textContent = n.icon; $('vName').textContent = n.name;
+    $('vLevel').textContent = `Noche ${G.level} · ${G.night.waves.length} oleadas`;
+    $('vBoss').classList.toggle('hidden', !G.night.boss);
+    const ty = $('vTypes'); ty.innerHTML = ''; G.night.types.forEach(t => ty.appendChild(el('span', 'chip', `${WTYPES[t].icon} ${WTYPES[t].name}`)));
+    const tips = ['Tocar una luciérnaga hace sonar su nota: escuchala, así entrenás ojo y oído a la vez.', 'La 5ª justa está casi siempre una cuerda más arriba y dos trastes más adelante.', 'La octava: dos cuerdas más arriba y dos trastes más adelante (ojo con la cuerda de Si).', 'La 4ª justa está en la cuerda de al lado, mismo traste (salvo entre Sol y Si).', 'Equivocarte te resta tiempo: mejor pensar un segundo que tocar al azar.', 'Las rachas multiplican los puntos hasta ×3.', 'La 3ª mayor: una cuerda más arriba, un traste más atrás.', 'La luna te dice su nota: usala como referencia.'];
+    $('vTip').textContent = '💡 ' + G.R.pick(tips);
+    show('scrIntro');
+}
+function startNight() { G.wi = 0; G.errors = 0; G.levelPts = 0; G.results = []; show('scrPlay'); startWave(); }
+function startDaily() { newGame('daily', { lives: Infinity }); G.night = buildDailyNight(G.R, G.tuning); G.wi = 0; G.errors = 0; G.levelPts = 0; G.results = []; show('scrPlay'); startWave(); }
+function startTime() { newGame('time', { lives: Infinity, clock: TIME_LIMIT, xpRate: 0.6 }); G.night = { night: { name: 'Contrarreloj', icon: '⏱️', sky: ['#1e1b4b', '#020617'], fly: '#fde047' }, waves: [] }; G.results = []; G.wi = 0; G.errors = 0; G.levelPts = 0; show('scrPlay'); G.tClock = performance.now(); startWave(); }
+
+// ---------- HUD ----------
+function hud() {
+    $('hScore').textContent = fmt(G.score);
+    const mult = 1 + Math.min(G.combo, 20) * 0.1, c = $('hCombo');
+    c.textContent = G.combo >= 2 ? `×${mult.toFixed(1)} · racha ${G.combo}${G.combo >= 5 ? ' 🔥' : ''}` : '×1'; c.classList.toggle('hot', G.combo >= 5);
+    $('hLives').textContent = G.mode === 'time' ? `⏱️ ${Math.max(0, Math.ceil(G.clockLeft != null ? G.clockLeft : TIME_LIMIT))} s` : G.lives === Infinity ? '' : '❤️'.repeat(G.lives) + '🖤'.repeat(Math.max(0, 3 - G.lives));
+    const n = G.mode === 'time' ? 0 : G.night.waves.length;
+    $('hLevel').textContent = G.mode === 'career' ? `${G.night.night.icon} Noche ${G.level}${G.night.boss ? ' · luna llena' : ''}` : `${G.night.night.icon} ${G.night.night.name}${G.mode === 'time' ? ' · atrapadas: ' + G.caughtTotal : ''}`;
+    $('hQ').textContent = n ? `${Math.min(G.wi + 1, n)} de ${n}` : '';
+    const d = $('hDots'); d.innerHTML = '';
+    for (let i = 0; i < n; i++) d.appendChild(el('span', G.results[i] === true ? 'ok' : G.results[i] === false ? 'bad' : i === G.wi ? 'cur' : ''));
+}
+
+// ---------- Mástil ----------
+let geo = null;
+// Mástil horizontal, 6ª cuerda abajo. Las medidas se adaptan al ancho real para que en el celular
+// las luciérnagas no queden diminutas ni se superpongan al tocarlas.
+function layout(w) {
+    const lo = w.win.lo, hi = w.win.hi, f1 = Math.max(lo, 1), nf = hi - f1 + 1, open = lo === 0;
+    const W = Math.round(Math.max(320, Math.min(760, $('sky').clientWidth || 760)));
+    const narrow = W < 560, padL = narrow ? 28 : 40, top = 16, SG = narrow ? 34 : 38, OW = open ? (narrow ? 34 : 48) : 0;
+    const FW = (W - padL - OW - 10) / nf, H = top + 12 + 5 * SG + 34;
+    const cell = Math.min(FW, OW || FW, SG);                  // la casilla más chica manda
+    const fr = { halo: Math.min(19, cell * 0.6), core: Math.min(6.5, cell * 0.21), hit: Math.max(14, Math.min(24, cell * 0.5)), moon: Math.min(17, cell * 0.5) };
+    return { vertical: false, W, H, top, OW, nf, f1, lo, hi, open, SG, FW, padL, fr, narrow,
+        pos: (s, f) => [f === 0 ? padL + OW / 2 : padL + OW + (f - f1 + 0.5) * FW, top + 12 + (5 - s) * SG], cellW: f => f === 0 ? OW : FW, cellH: SG };
+}
+function drawBoard(w) {
+    const b = $('board'); b.innerHTML = ''; geo = layout(w); const g = geo, n = G.night.night;
+    b.setAttribute('viewBox', `0 0 ${g.W} ${g.H}`);
+    $('sky').style.background = `linear-gradient(180deg, ${n.sky[0]}, ${n.sky[1]})`;
+    const act = new Set(w.win.strings), names = tuningNotes(G.tuning).map(prettyNote);
+    const defs = svg('defs', {}, b);
+    const rg = svg('radialGradient', { id: 'glow' }, defs); svg('stop', { offset: '0%', 'stop-color': n.fly, 'stop-opacity': 1 }, rg); svg('stop', { offset: '60%', 'stop-color': n.fly, 'stop-opacity': 0.35 }, rg); svg('stop', { offset: '100%', 'stop-color': n.fly, 'stop-opacity': 0 }, rg);
+    {
+        const xN = g.padL + g.OW, xE = g.W - 10, yT = g.top + 12, yB = g.top + 12 + 5 * g.SG;
+        svg('rect', { x: xN, y: yT - 14, width: xE - xN, height: yB - yT + 28, rx: 6, fill: 'rgba(66,42,24,.55)' }, b);
+        for (let k = 0; k <= g.nf; k++) svg('line', { x1: xN + k * g.FW, x2: xN + k * g.FW, y1: yT - 14, y2: yB + 14, stroke: 'rgba(203,213,225,.45)', 'stroke-width': 2 }, b);
+        if (g.open) svg('rect', { x: xN - 4, y: yT - 14, width: 6, height: yB - yT + 28, rx: 2, fill: '#e2e8f0' }, b);
+        for (let k = 0; k < g.nf; k++) { const f = g.f1 + k, cx = xN + (k + 0.5) * g.FW, mid = yT + 2.5 * g.SG;
+            if ([3, 5, 7, 9, 15].includes(f)) svg('circle', { cx, cy: mid, r: 5, fill: 'rgba(255,255,255,.18)' }, b);
+            if (f === 12) { svg('circle', { cx, cy: mid - g.SG, r: 5, fill: 'rgba(255,255,255,.18)' }, b); svg('circle', { cx, cy: mid + g.SG, r: 5, fill: 'rgba(255,255,255,.18)' }, b); }
+            const t = svg('text', { x: cx, y: g.H - 8, 'font-size': g.narrow ? 12 : 13, 'font-weight': 800, fill: '#94a3b8', 'text-anchor': 'middle' }, b); t.textContent = f; }
+        if (g.open) { const t = svg('text', { x: g.padL + g.OW / 2, y: g.H - 8, 'font-size': 12, 'font-weight': 800, fill: '#64748b', 'text-anchor': 'middle' }, b); t.textContent = '0'; }
+        for (let s = 0; s < 6; s++) {
+            const y = yT + (5 - s) * g.SG;
+            svg('line', { x1: g.open ? g.padL : xN, x2: xE, y1: y, y2: y, stroke: act.has(s) ? '#e2e8f0' : '#475569', 'stroke-width': act.has(s) ? 1.2 + (5 - s) * 0.35 : 1, opacity: act.has(s) ? 0.9 : 0.35 }, b);
+            const t = svg('text', { x: g.padL / 2, y: y + 4, 'font-size': 12, 'font-weight': 800, fill: act.has(s) ? '#cbd5e1' : '#475569', 'text-anchor': 'middle' }, b); t.textContent = names[s];
+        }
+    }
+    // casillas tocables (para "Encontrala vos")
+    if (w.type === 'free') w.win.strings.forEach(s => { for (let f = w.win.lo; f <= w.win.hi; f++) {
+        const [cx, cy] = g.pos(s, f), cw = g.cellW(f), ch = g.SG;
+        const r = svg('rect', { class: 'cell live', x: cx - cw / 2, y: cy - ch / 2, width: cw, height: ch, role: 'button', 'aria-label': `Cuerda ${6 - s}, traste ${f}` }, b);
+        r.addEventListener('pointerdown', e => { e.preventDefault(); onCell(s, f, cx, cy); });
+    } });
+    // luna
+    if (w.moon) {
+        const [cx, cy] = g.pos(w.moon.s, w.moon.f), m = svg('g', { class: 'moon', 'aria-label': `Luna: ${noteLabel(w.moon.pc)}` }, b);
+        const mr = g.fr.moon; svg('circle', { cx, cy, r: mr, fill: '#fef9c3' }, m); svg('circle', { cx: cx - mr * 0.35, cy: cy - mr * 0.3, r: mr * 0.18, fill: '#fde68a' }, m); svg('circle', { cx: cx + mr * 0.3, cy: cy + mr * 0.35, r: mr * 0.13, fill: '#fde68a' }, m);
+        const t = svg('text', { x: cx, y: cy + 4.5, 'font-size': g.fr.moon < 15 ? 11 : 13, 'font-weight': 900, fill: '#713f12', 'text-anchor': 'middle' }, m); t.textContent = SHORT[w.moon.pc];
+    }
+    // luciérnagas
+    w.flies.forEach((fl, i) => {
+        const [cx, cy] = g.pos(fl.s, fl.f), pos = svg('g', { class: 'flypos' }, b), grp = svg('g', { class: 'fly', role: 'button', 'aria-label': 'Luciérnaga' }, pos);
+        pos.style.transform = `translate(${cx}px, ${cy}px)`; fl.pos = pos;
+        svg('circle', { class: 'halo', r: g.fr.halo, fill: 'url(#glow)', style: `animation-delay:${(G.R.next() * 1.4).toFixed(2)}s` }, grp);
+        svg('circle', { class: 'core', r: g.fr.core, fill: '#fffbe6' }, grp);
+        svg('circle', { r: g.fr.hit, fill: 'transparent' }, grp);
+        fl.el = grp; fl.i = i; fl.done = false;
+        grp.addEventListener('pointerdown', e => { e.preventDefault(); onFly(fl); });
+    });
+}
+function labelFly(fl, color) {
+    if (!fl.el || fl.label) return; fl.label = true;
+    const t = svg('text', { x: 0, y: -Math.max(11, geo.fr.halo * 0.75), 'font-size': 12, 'font-weight': 900, fill: color || '#fff', 'text-anchor': 'middle', stroke: '#0b1120', 'stroke-width': 3, 'paint-order': 'stroke' }, fl.el); t.textContent = SHORT[fl.pc];
+}
+
+// ---------- Oleada ----------
+let raf = null, hopT = null;
+function stopWave() { cancelAnimationFrame(raf); clearInterval(hopT); clearTimeout(G && G.autoT); }
+function nextWaveObj() {
+    if (G.mode === 'time') { const d = 2 + G.caughtTotal * 0.22; return genWave(G.R, d, G.tuning, ['catch', 'catch', 'name', 'which'].filter(t => d >= WTYPES[t].from)); }
+    return G.night.waves[G.wi];
+}
+function startWave() {
+    stopWave();
+    const w = G.w = nextWaveObj(); G.caught = 0; G.done = false; G.penalty = 0; G.t0 = performance.now(); G.firstTapOk = null;
+    $('qType').textContent = `${WTYPES[w.type].icon} ${WTYPES[w.type].name}`; $('qPrompt').textContent = w.prompt;
+    $('qNeed').textContent = w.need > 1 ? `0 de ${w.need}` : '';
+    $('msg').textContent = ''; $('msg').className = 'msg'; $('explain').textContent = ''; $('nextBtn').classList.add('hidden');
+    const ch = $('choices'); ch.innerHTML = ''; ch.classList.toggle('hidden', !w.choices);
+    if (w.choices) w.choices.forEach((c, i) => { const b = el('button', 'opt'); b.type = 'button'; b.append(c.label); if (c.sub) b.appendChild(el('small', '', c.sub)); b.dataset.id = c.id; b.dataset.k = i + 1; b.onclick = () => onChoice(c.id, b); ch.appendChild(b); });
+    drawBoard(w); hud();
+    // sonido de entrada: la luna, o la luciérnaga en los desafíos de nombrar
+    setTimeout(() => { if (!G || G.w !== w) return; if (w.moon) Snd.note(w.moon.midi, 0, 1.4, 0.45, 'acoustic'); else if (w.flies[0]) Snd.note(G.tuning[w.flies[0].s] + w.flies[0].f, 0, 1.4, 0.45, 'acoustic'); }, 150);
+    if (w.hop) hopT = setInterval(hop, 2300);
+    tick();
+}
+function timeLeft() { return G.w.T - (performance.now() - G.t0) / 1000 - G.penalty; }
+function tick() {
+    if (!G || G.done) return;
+    const left = timeLeft(), frac = Math.max(0, left / G.w.T);
+    $('timerBar').style.transform = `scaleX(${frac})`; $('timer').classList.toggle('low', frac < 0.3);
+    if (G.mode === 'time') { G.clockLeft = TIME_LIMIT - (performance.now() - G.tClock) / 1000 - (G.clockPenalty || 0); $('hLives').textContent = `⏱️ ${Math.max(0, Math.ceil(G.clockLeft))} s`; if (G.clockLeft <= 0) return timeOver(); }
+    if (left <= 0) return waveFail('time');
+    raf = requestAnimationFrame(tick);
+}
+// las luciérnagas cambian de lugar (noches difíciles): siguen siendo correctas o señuelos según su nota
+function hop() {
+    if (!G || G.done) return; const w = G.w, okPc = new Set(w.flies.filter(f => f.ok).map(f => f.pc));
+    const occupied = new Set(w.flies.filter(f => !f.done).map(f => f.s + ':' + f.f)); if (w.moon) occupied.add(w.moon.s + ':' + w.moon.f);
+    w.flies.filter(f => !f.done && G.R.chance(0.6)).forEach(fl => {
+        const opts = cellsIn(w.win).filter(c => !occupied.has(c.s + ':' + c.f) && okPc.has(pcAt(G.tuning, c.s, c.f)) === fl.ok && (!fl.ok || pcAt(G.tuning, c.s, c.f) === fl.pc));
+        if (!opts.length) return; const c = G.R.pick(opts); occupied.delete(fl.s + ':' + fl.f); occupied.add(c.s + ':' + c.f);
+        fl.s = c.s; fl.f = c.f; fl.pc = pcAt(G.tuning, c.s, c.f); const [x, y] = geo.pos(c.s, c.f); fl.pos.style.transform = `translate(${x}px, ${y}px)`;
+    });
+}
+function mult() { return 1 + Math.min(G.combo, 20) * 0.1; }
+function gain(base, x, y) {
+    const pts = Math.round(base * mult() * (G.night.boss ? 2 : 1)); G.score += pts; G.levelPts += pts;
+    const r = $('board').getBoundingClientRect(), sx = r.width / geo.W;
+    floatText(r.left + x * sx, r.top + y * sx, '+' + fmt(pts)); return pts;
+}
+function onFly(fl) {
+    if (!G || G.done || fl.done || G.w.choices) return;
+    const w = G.w, midi = G.tuning[fl.s] + fl.f, [x, y] = geo.pos(fl.s, fl.f);
+    Snd.note(midi, 0, 1.1, 0.5, 'acoustic');
+    if (fl.ok) {
+        fl.done = true; G.caught++; labelFly(fl, '#bbf7d0');
+        const secs = (performance.now() - G.t0) / 1000; if (secs < 1) ACH.unlock('fast');
+        gain(w.points / Math.max(1, w.need), x, y); fl.el.classList.add('caught');
+        if (G.caught >= Math.max(1, w.need)) waveWin(); else { $('qNeed').textContent = `${G.caught} de ${w.need}`; Snd.sfx.ok(); hud(); }
+    } else {
+        fl.done = true; labelFly(fl, '#fecaca'); fl.el.classList.add('miss');
+        G.combo = 0; G.penalty += 1.5; if (G.mode === 'time') G.clockPenalty = (G.clockPenalty || 0) + 3;
+        G.hadMiss = true; Snd.sfx.bad();
+        $('msg').className = 'msg bad'; $('msg').textContent = `Esa era ${noteLabel(fl.pc)} (${NAMES_ES[fl.pc]}). −${G.mode === 'time' ? 3 : 1.5} s`;
+        hud();
+    }
+}
+function onCell(s, f, cx, cy) {
+    if (!G || G.done || G.w.type !== 'free') return;
+    const w = G.w, pc = pcAt(G.tuning, s, f); Snd.note(G.tuning[s] + f, 0, 1.1, 0.5, 'acoustic');
+    if (pc === w.target) { const p = svg('g', { class: 'flypos' }, $('board')), g = svg('g', { class: 'fly reveal' }, p); p.style.transform = `translate(${cx}px, ${cy}px)`; svg('circle', { class: 'halo', r: geo.fr.halo, fill: 'url(#glow)' }, g); svg('circle', { class: 'core', r: geo.fr.core, fill: '#fffbe6' }, g); gain(w.points, cx, cy); G.caught = 1; waveWin(); }
+    else { G.combo = 0; G.penalty += 2; G.hadMiss = true; Snd.sfx.bad(); $('msg').className = 'msg bad'; $('msg').textContent = `Ahí hay un ${noteLabel(pc)} (${NAMES_ES[pc]}). −2 s`; hud(); }
+}
+function onChoice(id, btn) {
+    if (!G || G.done) return; const w = G.w;
+    document.querySelectorAll('#choices .opt').forEach(b => { b.disabled = true; if (b.dataset.id === w.answer) b.classList.add('right'); else if (b === btn) b.classList.add('wrong'); });
+    if (id === w.answer) { const [x, y] = geo.pos(w.flies[0].s, w.flies[0].f); gain(w.points, x, y); if (w.type === 'name') { SAVE.named++; if (SAVE.named >= 30) ACH.unlock('names30'); } waveWin(); }
+    else waveFail('wrong');
+}
+function revealAnswers() {
+    const w = G.w;
+    w.flies.forEach(fl => { if (!fl.done) { labelFly(fl, fl.ok ? '#bbf7d0' : '#e2e8f0'); fl.el.classList.add('reveal'); if (!fl.ok) fl.el.style.opacity = '.35'; } });
+    if (w.type === 'free') w.okCells.forEach(c => { const [x, y] = geo.pos(c.s, c.f), p = svg('g', { class: 'flypos' }, $('board')), g = svg('g', { class: 'fly reveal' }, p); p.style.transform = `translate(${x}px, ${y}px)`; svg('circle', { class: 'halo', r: geo.fr.halo, fill: 'url(#glow)' }, g); svg('circle', { class: 'core', r: geo.fr.core, fill: '#bbf7d0' }, g); });
+}
+function waveWin() {
+    G.done = true; stopWave(); const w = G.w, left = Math.max(0, timeLeft());
+    G.combo++; G.maxCombo = Math.max(G.maxCombo, G.combo); G.correct++; G.total++; G.caughtTotal++;
+    const bonus = Math.round(60 * left / w.T * (G.night.boss ? 2 : 1)); G.score += bonus; G.levelPts += bonus;
+    if (G.mode !== 'time') G.results[G.wi] = !G.hadMiss;
+    if (G.hadMiss) G.errors++;
+    G.hadMiss = false;
+    Snd.sfx.ok(); if (G.combo % 10 === 0) { Snd.sfx.combo(); confetti(40); }
+    ACH.unlock('first'); if (G.combo >= 10) ACH.unlock('streak10'); if (G.combo >= 25) ACH.unlock('streak25');
+    if (w.type === 'chord') { SAVE.chords++; if (SAVE.chords >= 10) ACH.unlock('chords10'); }
+    if (w.type === 'free') { SAVE.frees++; if (SAVE.frees >= 10) ACH.unlock('free10'); }
+    if (G.mode !== 'time' && G.score >= 20000) ACH.unlock('score20k');
+    save(); revealAnswers();
+    const praise = ['¡Atrapada!', '¡Bien ahí!', '¡Qué vista!', '¡Exacto!', '¡Eso!', '¡Impecable!'];
+    $('msg').className = 'msg ok'; $('msg').textContent = `${G.R.pick(praise)}${bonus ? ` ⚡ +${bonus} por velocidad` : ''}`;
+    $('explain').textContent = G.mode === 'time' ? '' : w.explain;
+    hud();
+    const delay = G.mode === 'time' ? 450 : 1700;
+    $('nextBtn').classList.toggle('hidden', G.mode === 'time'); $('nextBtn').textContent = 'Siguiente →';
+    G.autoT = setTimeout(advance, delay);
+}
+function waveFail(why) {
+    G.done = true; stopWave(); const w = G.w;
+    G.combo = 0; G.total++; G.errors++; G.hadMiss = false;
+    if (G.mode !== 'time') G.results[G.wi] = false;
+    if (G.lives !== Infinity) G.lives--;
+    Snd.sfx.bad(); revealAnswers();
+    $('msg').className = 'msg bad'; $('msg').textContent = why === 'time' ? (G.mode === 'time' ? '¡Se escapó!' : '¡Se apagaron! ⏰') : 'No era esa…';
+    $('explain').textContent = G.mode === 'time' ? '' : w.explain;
+    if (w.choices && why === 'time') document.querySelectorAll('#choices .opt').forEach(b => { b.disabled = true; if (b.dataset.id === w.answer) b.classList.add('right'); });
+    hud();
+    if (G.mode === 'time') { G.autoT = setTimeout(advance, 600); return; }
+    $('nextBtn').classList.remove('hidden'); $('nextBtn').textContent = G.lives <= 0 ? 'Ver resultado' : 'Siguiente →';
+}
+function advance() {
+    if (!G || !G.done) return; clearTimeout(G.autoT); Snd.stop();
+    if (G.mode === 'time') { if (G.clockLeft != null && G.clockLeft <= 0) return timeOver(); return startWave(); }
+    if (G.lives <= 0) return gameOver();
+    if (G.wi + 1 < G.night.waves.length) { G.wi++; return startWave(); }
+    if (G.mode === 'daily') return dailyEnd();
+    nightEnd();
+}
+$('nextBtn').onclick = advance;
+
+// ---------- Fin de noche / partida ----------
+function nightEnd() {
+    const boss = G.night.boss, stars = G.errors === 0 ? 3 : G.errors === 1 ? 2 : 1, base = 100 + 25 * G.level, perfect = G.errors === 0 ? 300 : 0, m = boss ? 2 : 1;
+    G.score += (base + perfect) * m;
+    if (perfect) ACH.unlock('perfect');
+    if (boss) { G.lives = Math.min(MAX_LIVES, G.lives + 1); ACH.unlock('moon'); SAVE.checkpoint = Math.max(SAVE.checkpoint, G.level + 1); }
+    if (G.level >= 10) ACH.unlock('n10'); if (G.level >= 20) ACH.unlock('n20'); if (G.level >= 35) ACH.unlock('n35');
+    SAVE.bestLevel = Math.max(SAVE.bestLevel, G.level); save();
+    $('eStars').innerHTML = [1, 2, 3].map(i => `<span class="${i <= stars ? '' : 'off'}">★</span>`).join('');
+    $('eTitle').textContent = boss ? '¡Sobreviviste a la luna llena!' : ['¡Noche superada!', '¡Frasco lleno!', '¡Qué cacería!', '¡Amanece!'][G.level % 4];
+    const s = $('eSum'); s.innerHTML = ''; const line = (a, b, cls) => s.append(el('span', cls, a), el('b', cls, b));
+    line('Puntos de la noche', fmt(G.levelPts)); line(`Bonus${boss ? ' (×2)' : ''}`, '+' + fmt(base * m)); if (perfect) line(`💯 Sin errores${boss ? ' (×2)' : ''}`, '+' + fmt(perfect * m));
+    if (boss) line('❤️ Vida extra', String(G.lives)); line('Total', fmt(G.score), 'tot');
+    const nn = nightFor(G.level + 1);
+    $('eNext').textContent = boss ? `Próxima: ${nn.icon} ${nn.name}. Ya podés empezar desde la noche ${G.level + 1}.` : (G.level + 1) % 5 === 0 ? '🌕 Se viene la luna llena: puntos dobles.' : '';
+    Snd.sfx.level(); confetti(boss ? 140 : stars === 3 ? 90 : 50); show('scrEnd');
+}
+function rankLine(res) {
+    const r = res.rank, box = $('oRank'); box.innerHTML = '';
+    const d = el('div', 'rank'); d.style.justifyContent = 'center';
+    const t = el('div'); t.style.textAlign = 'left'; t.append(el('small', '', res.rankUp ? '¡Subiste de rango!' : 'Tu rango'), el('b', '', r.name));
+    const bar = el('div', 'xpbar'), i = el('i'); i.style.width = Math.round(r.pct * 100) + '%'; bar.appendChild(i); t.appendChild(bar);
+    d.append(el('div', 'ic', r.icon), t); box.appendChild(d);
+    if (res.rankUp) { toast(`${r.icon} ¡Nuevo rango: ${r.name}!`, 4000); confetti(160); }
+}
+function overScreen(icon, title, extraRows, record) {
+    stopWave(); G.over = true;
+    $('oIcon').textContent = icon; $('oTitle').textContent = title; $('oScore').textContent = fmt(G.score);
+    $('oRecord').innerHTML = record ? '<span class="record">🏆 ¡Nuevo récord!</span>' : '';
+    const s = $('oSum'); s.innerHTML = ''; extraRows.forEach(([a, b]) => s.append(el('span', '', a), el('b', '', String(b))));
+    if (record) confetti(120); show('scrOver');
+}
+function gameOver() {
+    const rec = G.score > SAVE.best && G.score > 0; if (rec) SAVE.best = G.score; save();
+    const res = addXp(G.score / XP_DIV * G.xpRate);
+    overScreen(G.level >= 20 ? '🦉' : G.level >= 10 ? '🌌' : '🌙', `Amaneció en la noche ${G.level}`, [['Atrapadas', G.caughtTotal], ['Aciertos', `${G.correct} de ${G.total}`], ['Mejor racha', G.maxCombo], ['Experiencia', '+' + fmt(G.score / XP_DIV * G.xpRate) + ' XP']], rec);
+    rankLine(res);
+}
+function timeOver() {
+    if (G.over) return; G.done = true;
+    const rec = G.caughtTotal > SAVE.bestTime; if (rec) SAVE.bestTime = G.caughtTotal;
+    if (G.caughtTotal >= 20) ACH.unlock('time20'); if (G.caughtTotal >= 40) ACH.unlock('time40');
+    if (G.score > SAVE.best) SAVE.best = G.score; save();
+    const res = addXp(G.score / XP_DIV * G.xpRate);
+    overScreen('⏱️', `¡Tiempo! Atrapaste ${G.caughtTotal}`, [['Récord de contrarreloj', SAVE.bestTime], ['Mejor racha', G.maxCombo], ['Experiencia', '+' + fmt(G.score / XP_DIV * G.xpRate) + ' XP']], rec);
+    rankLine(res);
+}
+function dailyEnd() {
+    const today = todayKey(), prev = SAVE.daily && SAVE.daily.date === today ? SAVE.daily.best : 0, rec = G.score > prev;
+    SAVE.daily = { date: today, best: Math.max(prev, G.score) }; if (!SAVE.dailyDates.includes(today)) SAVE.dailyDates.push(today); SAVE.dailyDates = SAVE.dailyDates.slice(-60); save();
+    ACH.unlock('daily'); if (SAVE.dailyDates.length >= 5) ACH.unlock('daily5');
+    const res = prev ? null : addXp(G.score / XP_DIV);
+    overScreen('📅', `Noche del día: ${G.correct} de 12`, [['Mejor racha', G.maxCombo], ['Tu mejor de hoy', fmt(SAVE.daily.best)], ['Experiencia', res ? '+' + fmt(G.score / XP_DIV) + ' XP' : 'ya la sumaste hoy']], rec);
+    $('oRank').innerHTML = ''; if (res) rankLine(res);
+    const share = el('button', 'btn', '📤 Compartir resultado'); share.type = 'button';
+    share.onclick = () => {
+        const txt = `Luciérnagas · Noche del ${today.split('-').reverse().join('/')}: ${G.results.map(r => r ? '✨' : '🌑').join('')} ${fmt(G.score)} pts\nhttps://glfurlani-web.web.app/luciernagas/`;
+        if (navigator.share) navigator.share({ text: txt }).catch(() => {}); else if (navigator.clipboard) navigator.clipboard.writeText(txt).then(() => toast('Copiado: pegalo donde quieras'), () => toast(txt, 6000)); else toast(txt, 6000);
+    };
+    $('oRank').appendChild(share);
+}
+
+// ---------- Logros y tutorial ----------
+function closeModal() { $('modalRoot').innerHTML = ''; }
+function modalBox(build, withClose) {
+    closeModal(); const bg = el('div', 'modal-bg'), m = el('div', 'modal'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true');
+    bg.onclick = e => { if (e.target === bg) closeModal(); }; build(m);
+    if (withClose) { const c = el('button', 'btn', 'Cerrar'); c.type = 'button'; c.style.cssText = 'margin-top:12px;width:100%'; c.onclick = closeModal; m.appendChild(c); }
+    bg.appendChild(m); $('modalRoot').appendChild(bg);
+}
+$('achBtn').onclick = () => modalBox(m => {
+    m.appendChild(el('h3', '', `🏅 Logros (${ACH.count()}/${ACH.defs.length})`));
+    ACH.defs.forEach(d => { const r = el('div', 'ach' + (ACH.has(d.id) ? '' : ' off')); r.appendChild(el('div', 'i', d.icon)); const t = el('div'); t.append(el('b', '', d.name), el('small', '', d.desc)); r.appendChild(t); m.appendChild(r); });
+}, true);
+const TUT = [
+    { icon: '🌙', title: 'La luna y las luciérnagas', body: ['De noche, en el mástil, la luna marca una nota (te dice cuál es). Alrededor aparecen luciérnagas.', 'Atrapá la que te piden (por ejemplo, la 5ª justa de la luna) antes de que se apaguen. Cada una suena al tocarla: entrenás el ojo y el oído.'] },
+    { icon: '✨', title: 'Muchos desafíos', body: ['Cazar intervalos, nombrar notas, reconocer el intervalo entre la luna y una luciérnaga, cazar todas las de una nota, armar acordes y, más adelante, encontrar el intervalo sin ayuda.', 'Cada noche mezcla desafíos al azar, y con el avance se suman cuerdas, trastes y luciérnagas que se mueven.'] },
+    { icon: '🔥', title: 'Puntos y rangos', body: ['Rápido = más puntos; las rachas multiplican hasta ×3; tocar una equivocada te resta tiempo. Tenés 3 vidas, y cada 5 noches hay luna llena: puntos dobles y una vida extra.', 'Probá el contrarreloj de 60 segundos y la noche del día. Tu experiencia suma al rango de músico que compartís con Oído en Gira.'] }
+];
+let tut = 0;
+function showTut() {
+    const st = TUT[tut], last = tut === TUT.length - 1;
+    modalBox(m => {
+        const top = el('div'); top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+        const dots = el('div', 'tdots'); TUT.forEach((_, i) => dots.appendChild(el('span', i === tut ? 'on' : '')));
+        const skip = el('button', 'btn ghost small', 'Saltear'); skip.type = 'button'; skip.onclick = () => { store.set('luci_tut', 1); closeModal(); };
+        top.append(dots, skip); m.appendChild(top); m.append(el('div', 'tut-icon', st.icon), el('h3', '', st.title)); st.body.forEach(t => m.appendChild(el('p', '', t)));
+        const nav = el('div'); nav.style.cssText = 'display:flex;gap:8px;margin-top:14px;';
+        if (tut > 0) { const b = el('button', 'btn', '←'); b.type = 'button'; b.onclick = () => { tut--; showTut(); }; nav.appendChild(b); }
+        const n = el('button', 'btn primary', last ? '¡A cazar!' : 'Siguiente →'); n.type = 'button'; n.style.flex = '1';
+        n.onclick = () => { if (last) { store.set('luci_tut', 1); closeModal(); } else { tut++; showTut(); } };
+        nav.appendChild(n); m.appendChild(nav);
+    });
+}
+
+// ---------- Botones, teclado ----------
+$('startBtn').onclick = () => startCareer(1);
+$('contBtn').onclick = () => startCareer(SAVE.checkpoint);
+$('dailyBtn').onclick = startDaily;
+$('timeBtn').onclick = startTime;
+$('goBtn').onclick = startNight;
+$('nextLvlBtn').onclick = nextNight;
+$('againBtn').onclick = () => { if (!G) return renderHome(); if (G.mode === 'daily') startDaily(); else if (G.mode === 'time') startTime(); else startCareer(1); };
+$('homeBtn').onclick = () => { G = null; renderHome(); };
+$('quitBtn').onclick = () => {
+    if (G && !G.over && G.mode === 'career' && G.score > 0) { if (!confirm('¿Terminar la noche? Se guardan tus puntos y la experiencia.')) return; return gameOver(); }
+    stopWave(); Snd.stop(); G = null; renderHome();
+};
+$('helpBtn').onclick = () => { tut = 0; showTut(); };
+document.addEventListener('keydown', e => {
+    if ($('modalRoot').childElementCount) { if (e.key === 'Escape') closeModal(); return; }
+    if (!$('scrIntro').classList.contains('hidden') && e.key === 'Enter') return startNight();
+    if (!G || $('scrPlay').classList.contains('hidden')) return;
+    if (e.key === 'Enter' && G.done) { e.preventDefault(); return advance(); }
+    const k = parseInt(e.key, 10); if (!k) return; const b = document.querySelector(`#choices .opt[data-k="${k}"]`); if (b && !b.disabled) b.click();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden) Snd.stop(); });
+window.addEventListener('resize', () => { if (G && G.w && !$('scrPlay').classList.contains('hidden')) { const caughtIdx = G.w.flies.filter(f => f.done).map(f => f.i); drawBoard(G.w); G.w.flies.forEach(f => { if (caughtIdx.includes(f.i)) { f.done = true; f.el.style.display = 'none'; } }); } });
+
+if (window.furlyTheme) furlyTheme.mount($('helpBtn').parentNode, $('helpBtn'));
+if (/[?&]test=1/.test(location.search)) window.__G = () => G;  // solo para las pruebas automáticas
+renderHome();
+if (!store.get('luci_tut', 0)) showTut();
+})();
+
+</script>
+</body>
+</html>

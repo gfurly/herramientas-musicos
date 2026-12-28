@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0b1120">
+<script>
+// ================== MODO CLARO / OSCURO (compartido por todas las apps) ==================
+// Va en el <head>: pone data-theme en <html> antes de dibujar la página (sin parpadeo).
+// Por defecto: oscuro (como siempre). Cada persona elige con el botón ☀️/🌙; la elección se guarda y vale para todas las apps del sitio.
+(function () {
+    var KEY = 'furly_theme';
+    function saved() { try { var v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : null; } catch (e) { return null; } }
+    var cur = saved() || 'dark', buttons = [];
+    function apply(t) {
+        document.documentElement.setAttribute('data-theme', t);
+        document.documentElement.style.colorScheme = t;
+        var m = document.querySelector('meta[name="theme-color"]'); if (m) m.setAttribute('content', t === 'light' ? '#f4f6fb' : '#0b1120');
+        buttons.forEach(paint);
+    }
+    function paint(b) { var light = cur === 'light'; b.textContent = light ? '🌙' : '☀️'; b.setAttribute('aria-label', light ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'); b.title = b.getAttribute('aria-label'); }
+    function changed() { try { document.dispatchEvent(new CustomEvent('themechange', { detail: cur })); } catch (e) {} }
+    apply(cur);
+    window.furlyTheme = {
+        get: function () { return cur; },
+        set: function (t) { if (t !== 'light' && t !== 'dark') return; cur = t; try { localStorage.setItem(KEY, t); } catch (e) {} apply(t); changed(); },
+        toggle: function () { this.set(cur === 'light' ? 'dark' : 'light'); },
+        // Crea el botón ☀️/🌙 y lo pone antes de "ref" dentro de "parent" (o al final si no hay ref)
+        mount: function (parent, ref, cls) {
+            if (!parent) return null;
+            var b = document.createElement('button'); b.type = 'button'; b.className = cls || 'btn icon theme-btn';
+            b.addEventListener('click', function () { window.furlyTheme.toggle(); });
+            buttons.push(b); paint(b); parent.insertBefore(b, ref || null); return b;
+        }
+    };
+    // si lo cambia en otra pestaña de la misma web, se actualiza acá también
+    window.addEventListener('storage', function (e) { if (e.key === KEY && (e.newValue === 'light' || e.newValue === 'dark') && e.newValue !== cur) { cur = e.newValue; apply(cur); changed(); } });
+})();
+
+</script>
+<title>Diapasón de escalas</title>
+<meta name="description" content="Escalas y modos en el diapasón de la guitarra y en el piano, con posiciones, intervalos y qué tocar sobre cada acorde de una progresión.">
+<style>
+:root {
+    --bg: #0b1120; --bg2: #111a2e; --bg3: #1a2540; --line: #24314f; --line2: #334366;
+    --text: #e8edf7; --muted: #8a97b3; --dim: #5c6a88;
+    --accent: #3b82f6; --ok: #16a34a; --ok2: #22c55e; --chord: #fbbf24; --warn: #f97316;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+button { font: inherit; color: inherit; cursor: pointer; touch-action: manipulation; }
+select, input[type=text] { font-size: 16px; background: var(--bg); color: var(--text); border: 1px solid var(--line2); border-radius: 10px; padding: 10px 12px; min-height: 46px; width: 100%; color-scheme: dark; font-family: inherit; }
+input[type=text]::placeholder { color: var(--dim); }
+label.lb { display: block; font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 0 0 5px; }
+.app { max-width: 980px; margin: 0 auto; padding: 12px 14px 30px; }
+.hidden { display: none !important; }
+.btn { min-height: 44px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line2); background: var(--bg3); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.icon { width: 44px; padding: 0; font-size: 18px; }
+.btn.ghost { background: transparent; }
+.muted { color: var(--muted); } .small { font-size: 13px; }
+.head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 12px; }
+.head h1 { font-size: 26px; margin: 0; letter-spacing: -.02em; }
+.card { background: var(--bg2); border: 1px solid var(--line); border-radius: 16px; padding: 14px; margin-bottom: 12px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { min-height: 40px; padding: 0 13px; border-radius: 99px; border: 1px solid var(--line2); background: var(--bg); font-weight: 800; font-size: 14px; }
+.chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip small { font-weight: 600; opacity: .75; font-size: 11px; margin-left: 4px; }
+.seg { display: flex; background: var(--bg); border: 1px solid var(--line2); border-radius: 12px; padding: 3px; gap: 3px; }
+.seg button { flex: 1; min-height: 42px; border: 0; border-radius: 9px; background: transparent; font-weight: 800; font-size: 15px; color: var(--muted); }
+.seg button.on { background: var(--bg3); color: var(--text); box-shadow: 0 0 0 1px var(--line2); }
+.top { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.grid2 { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.sp { flex: 1; }
+.sub { font-size: 12px; font-weight: 800; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin: 12px 0 6px; }
+
+/* Diapasón */
+.board-card { padding: 10px 0 8px; }
+.board-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: thin; padding: 0 6px; }
+#board { display: block; width: 100%; min-width: 620px; max-width: 880px; height: auto; margin: 0 auto; }
+#board .nt { cursor: pointer; }
+#board text { font-family: inherit; pointer-events: none; }
+.board-hint { font-size: 12px; color: var(--dim); padding: 4px 14px 0; }
+#piano { display: block; width: 100%; max-width: 680px; margin: 0 auto; height: auto; }
+#piano .key { cursor: pointer; }
+#piano text { font-family: inherit; pointer-events: none; }
+.flash { animation: fl .45s ease-out; }
+@keyframes fl { 0% { filter: brightness(2.2); } 100% { filter: none; } }
+
+/* Notas y grados */
+.notes { display: flex; flex-wrap: wrap; gap: 6px; }
+.nchip { min-width: 54px; min-height: 52px; padding: 4px 8px; border-radius: 12px; border: 2px solid var(--line2); background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.nchip b { font-size: 17px; } .nchip span { font-size: 11px; color: var(--muted); font-weight: 700; }
+.nchip.paint { color: #0b1120; } .nchip.paint span { color: #0b1120; opacity: .7; }
+.nchip.tonic { border-color: var(--chord); }
+.formula { font-size: 14px; color: var(--muted); margin-top: 10px; font-variant-numeric: tabular-nums; }
+.formula b { color: var(--text); }
+.desc { font-size: 15px; line-height: 1.55; color: var(--text2); margin: 0; }
+.desc + .desc { margin-top: 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+
+/* Progresión */
+.prog-chords { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.pchord { min-height: 54px; min-width: 62px; padding: 4px 10px; border-radius: 12px; border: 2px solid var(--line2); background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15; }
+.pchord b { font-size: 17px; } .pchord span { font-size: 11px; color: var(--muted); font-weight: 700; }
+.pchord.on { border-color: var(--accent); background: rgba(59,130,246,.15); }
+.pchord.out b { color: var(--ok2); }
+.pchord.all b { font-size: 14px; }
+.why { border-left: 3px solid var(--accent); padding: 2px 0 2px 12px; margin-top: 12px; }
+.why h4 { margin: 0 0 6px; font-size: 16px; }
+.tag { display: inline-block; font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: var(--bg3); color: var(--muted); margin-left: 6px; vertical-align: 2px; }
+.tag.out { background: rgba(34,197,94,.15); color: var(--ok2); }
+.bad { color: var(--badtxt); font-size: 13px; margin-top: 6px; }
+.keyrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.keyrow select { width: auto; flex: 1; min-width: 150px; }
+
+.foot { margin-top: 24px; text-align: center; font-size: 13px; color: var(--dim); }
+.foot a { color: var(--chord); }
+.modal-bg { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.72); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { background: var(--bg2); border: 1px solid var(--line2); border-radius: 16px; width: 100%; max-width: 440px; padding: 18px; max-height: 90vh; overflow-y: auto; }
+.modal h3 { margin: 0 0 10px; font-size: 21px; }
+.modal p { color: var(--text2); font-size: 15px; line-height: 1.55; margin: 0 0 10px; }
+.dots { display: flex; gap: 6px; } .dots span { width: 8px; height: 8px; border-radius: 50%; background: var(--line2); } .dots span.on { background: var(--accent); }
+.tut-icon { font-size: 38px; margin: 10px 0 4px; }
+
+@media (max-width: 640px) {
+    .grid2 { grid-template-columns: 1fr; }
+    .head h1 { font-size: 23px; }
+}
+@media (max-width: 440px) { .top { grid-template-columns: 1fr; } }
+/* ---- Modo claro (las variables oscuras de arriba se redefinen) ---- */
+:root { --text2: #cbd5e1; --badtxt: #fca5a5; --card-grad: linear-gradient(180deg, #17223b, #111a2e); --hoverline: #46598a; --shadow: rgba(0,0,0,.5); }
+:root[data-theme="light"] {
+    --bg: #f4f6fb; --bg2: #ffffff; --bg3: #eef2f8; --line: #e2e8f0; --line2: #cbd5e1;
+    --text: #0f172a; --text2: #334155; --muted: #5b6780; --dim: #7c879c;
+    --accent: #2563eb; --ok: #16a34a; --ok2: #15803d; --chord: #b45309; --warn: #c2410c;
+    --badtxt: #b91c1c; --card-grad: linear-gradient(180deg, #ffffff, #f3f6fb); --hoverline: #94a3b8; --shadow: rgba(15,23,42,.18);
+}
+.theme-btn { font-size: 18px; }
+.listen-sel { width: auto; flex: 1 1 220px; min-width: 0; }
+.head-actions { display: flex; gap: 8px; align-items: center; }
+</style>
+</head>
+<body>
+<div class="app">
+    <div class="head">
+        <h1>Diapasón de escalas</h1>
+        <div class="head-actions" id="headActions"><button class="btn icon" id="helpBtn" aria-label="Cómo se usa">?</button></div>
+    </div>
+
+    <div class="card">
+        <div class="top">
+            <div class="seg" id="instr" role="group" aria-label="Instrumento">
+                <button type="button" data-v="guitar">🎸 Guitarra</button><button type="button" data-v="piano">🎹 Piano</button>
+            </div>
+            <div class="seg" id="tab" role="group" aria-label="Modo">
+                <button type="button" data-v="scale">Escalas</button><button type="button" data-v="prog">Progresión</button>
+            </div>
+        </div>
+        <div id="tuningBox" style="margin-top:12px;">
+            <label class="lb" for="tuning">Afinación</label>
+            <select id="tuning"></select>
+            <div id="customBox" class="row hidden" style="margin-top:8px; flex-wrap:nowrap;">
+                <input type="text" id="customIn" maxlength="40" autocomplete="off" spellcheck="false" placeholder="De la 6ª a la 1ª, ej.: D A D G B E" aria-label="Notas de la afinación personalizada, de la 6ª a la 1ª cuerda">
+                <button type="button" class="btn primary" id="customGo">Usar</button>
+            </div>
+            <div id="tuningNote" class="small muted" style="margin-top:6px;"></div>
+        </div>
+
+        <!-- Escalas -->
+        <div id="scalePane">
+            <div class="grid2" style="margin-top:12px;">
+                <div><label class="lb" for="tonic">Tónica</label><select id="tonic"></select></div>
+                <div><label class="lb" for="scale">Escala</label><select id="scale"></select></div>
+            </div>
+            <div id="sysBox" style="margin-top:12px;">
+                <label class="lb">Sistema de posiciones</label>
+                <div class="seg" id="sys" role="group" aria-label="Sistema de posiciones">
+                    <button type="button" data-v="caged">CAGED</button><button type="button" data-v="nps" id="npsBtn">3 notas por cuerda</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Progresión -->
+        <div id="progPane" class="hidden">
+            <label class="lb" for="progIn" style="margin-top:12px;">Escribí los acordes, separados por espacios</label>
+            <div class="row" style="flex-wrap:nowrap;">
+                <input type="text" id="progIn" maxlength="200" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ej.: Am F C G">
+                <button type="button" class="btn primary" id="progGo">Analizar</button>
+            </div>
+            <div class="row small muted" style="margin-top:8px;">Ejemplos:<span class="chips" id="examples"></span></div>
+            <div id="progBad" class="bad hidden"></div>
+            <div id="keyRow" class="keyrow hidden">
+                <span class="small muted">Tonalidad:</span>
+                <select id="keySel" aria-label="Tonalidad del tema"></select>
+            </div>
+            <div class="prog-chords" id="progChords"></div>
+        </div>
+
+        <div class="row" style="margin-top:12px;">
+            <div class="seg" id="view" role="group" aria-label="Qué mostrar en cada nota" style="flex:0 0 auto; min-width:200px;">
+                <button type="button" data-v="deg">Grados</button><button type="button" data-v="name">Notas</button>
+            </div>
+            <span class="sp"></span>
+            <select id="listenSel" class="listen-sel hidden" aria-label="Cómo escuchar la progresión">
+                <option value="arp">Acorde + arpegio (sube y baja)</option>
+                <option value="scale">Acorde + su escala (sube y baja)</option>
+                <option value="chords">Solo los acordes</option>
+            </select>
+            <button type="button" class="btn" id="playBtn">▶ Escuchar</button>
+        </div>
+    </div>
+
+    <div class="card board-card" id="boardCard">
+        <div class="board-wrap" id="boardWrap"><svg id="board" viewBox="0 0 880 214" role="img" aria-label="Diapasón de guitarra, trastes 0 a 15"></svg></div>
+        <div class="board-hint" id="boardHint">Tocá una nota para escucharla.</div>
+        <div style="padding:0 14px;">
+            <div class="sub" id="zoneTitle">Posición</div>
+            <div class="chips" id="zones"></div>
+            <label class="row small muted hidden" id="chordOnlyRow" style="margin-top:10px; gap:8px; cursor:pointer;"><input type="checkbox" id="chordOnly" style="width:20px;height:20px;accent-color:#3b82f6;"> Mostrar solo la forma del acorde (arpegio)</label>
+        </div>
+    </div>
+    <div class="card hidden" id="pianoCard">
+        <svg id="piano" viewBox="0 0 560 176" role="img" aria-label="Teclado de piano de dos octavas"></svg>
+        <p class="small muted" style="margin:8px 0 0; text-align:center;">Tocá una tecla para escucharla. Las marcadas son las notas de la escala.</p>
+    </div>
+
+    <div class="card" id="infoCard"></div>
+
+    <p class="foot">Parte de las herramientas de <a href="https://glfurlani-web.web.app/" target="_blank" rel="noopener">Germán Furlani</a>.<br><br>
+        ¿Te sirve? <a href="https://cafecito.app/glfurlani" target="_blank" rel="noopener">☕ Invitame un cafecito</a></p>
+</div>
+<div id="modalRoot"></div>
+<script>
+// ================== MOTOR ARMÓNICO (sin pantalla: se puede probar aparte) ==================
+const LETTERS = 'CDEFGAB';
+const NAT = [0, 2, 4, 5, 7, 9, 11];
+const SOLFEO = { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+const MAJOR_KEYS = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const MINOR_KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];
+const SHARP_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const mod = (n, m = 12) => ((n % m) + m) % m;
+
+function parseNote(s) {
+    const m = /^([A-G])(##|#|bb|b)?/.exec(s || '');
+    if (!m) return null;
+    const letter = LETTERS.indexOf(m[1]);
+    const acc = { '##': 2, '#': 1, 'bb': -2, 'b': -1 }[m[2]] || 0;
+    return { letter, pc: mod(NAT[letter] + acc), len: m[0].length };
+}
+// Nombra una nota a partir de su letra y su altura (C# vs Db, G# vs Ab…)
+function spell(letter, pc) {
+    let d = mod(pc - NAT[letter]); if (d > 6) d -= 12;
+    const acc = { '-2': 'bb', '-1': 'b', '0': '', '1': '#', '2': '##' }[d];
+    return acc === undefined ? SHARP_NAMES[pc] : LETTERS[letter] + acc;
+}
+const noteAt = (tonic, steps, semis) => spell(mod(tonic.letter + steps, 7), mod(tonic.pc + semis));
+
+const DEG = {
+    major: { semis: [0, 2, 4, 5, 7, 9, 11], fam: ['maj', 'min', 'min', 'maj', 'maj', 'min', 'dim'],
+             roman: ['I', 'ii', 'iii', 'IV', 'V', 'vi', 'vii°'], roman7: ['Imaj7', 'ii7', 'iii7', 'IVmaj7', 'V7', 'vi7', 'viiø7'],
+             tri: ['', 'm', 'm', '', '', 'm', 'dim'], sev: ['maj7', 'm7', 'm7', 'maj7', '7', 'm7', 'm7b5'] },
+    // En menor: V mayor (escala armónica), que es lo que se usa en la práctica
+    minor: { semis: [0, 2, 3, 5, 7, 8, 10], fam: ['min', 'dim', 'maj', 'min', 'maj', 'maj', 'maj'],
+             roman: ['i', 'ii°', 'III', 'iv', 'V', 'VI', 'VII'], roman7: ['i7', 'iiø7', 'IIImaj7', 'iv7', 'V7', 'VImaj7', 'VII7'],
+             tri: ['m', 'dim', '', 'm', '', '', ''], sev: ['m7', 'm7b5', 'maj7', 'm7', '7', 'maj7', '7'] }
+};
+
+function makeKey(keyName, mode) {
+    const t = parseNote(keyName) || parseNote('C');
+    const m = mode === 'minor' ? 'minor' : 'major';
+    return { tonic: t, mode: m, d: DEG[m], name: spell(t.letter, t.pc) };
+}
+function prettyNote(n) { return (n || '').replace(/([A-G])(##|#|bb|b)/g, (m, l, a) => l + { '##': '𝄪', '#': '♯', 'bb': '𝄫', 'b': '♭' }[a]); }
+function keyLabel(k) {
+    const n = k.name, base = SOLFEO[n[0]] + (n.slice(1) === '#' ? '♯' : n.slice(1) === 'b' ? '♭' : n.slice(1));
+    return `${base} ${k.mode === 'major' ? 'mayor' : 'menor'}`;
+}
+function prettyChord(sym) {
+    if (!sym) return '';
+    return sym.replace(/(^|\/)([A-G])(##|#|bb|b)?/g, (m, pre, l, a) => pre + l + (a ? prettyNote(l + a).slice(1) : ''));
+}
+
+function parseChord(sym) {
+    const m = /^([A-G](?:##|#|bb|b)?)([^/]*)(?:\/([A-G](?:##|#|bb|b)?))?$/.exec((sym || '').trim());
+    if (!m) return null;
+    const root = parseNote(m[1]);
+    return { root: m[1], letter: root.letter, pc: root.pc, q: m[2] || '', bass: m[3] ? parseNote(m[3]) : null, bassName: m[3] || '' };
+}
+function family(q) {
+    q = (q || '').replace(/[\s()]/g, '');
+    if (/^(m7b5|m7-5|ø|-7b5)/.test(q)) return 'hdim';
+    if (/^(dim|°|o(?![a-z]))/.test(q)) return 'dim';
+    if (/^(aug|\+)/.test(q)) return 'aug';
+    if (/^(maj|M|Δ)/.test(q)) return 'maj';
+    if (/^(m|min|-)/.test(q)) return 'min';
+    if (/^(7|9|11|13)/.test(q)) return 'dom';
+    if (/^(sus|5$)/.test(q)) return 'sus';
+    return 'maj';
+}
+
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+const REF = { major: [0, 2, 4, 5, 7, 9, 11], minor: [0, 2, 3, 5, 7, 8, 10] };
+function romanFor(iv, fam, q, k, letter) {
+    const steps = mod(letter - k.tonic.letter, 7);
+    let diff = mod(iv - REF[k.mode][steps]); if (diff > 6) diff -= 12;
+    let n = ({ '-2': '𝄫', '-1': '♭', '0': '', '1': '♯', '2': '𝄪' }[diff] ?? '') + ROMAN[steps];
+    if (['min', 'dim', 'hdim'].includes(fam)) n = n.replace(/[IV]+/, x => x.toLowerCase());
+    let suf = '';
+    if (fam === 'dim') suf = /7/.test(q) ? '°7' : '°';
+    else if (fam === 'hdim') suf = 'ø7';
+    else if (fam === 'aug') suf = '+';
+    else if (/add/.test(q)) suf = '';
+    else if (/^(maj|M|Δ)/.test(q) && /7|9/.test(q)) suf = 'maj7';
+    else { const e = /(13|11|9|7|6)/.exec(q); if (e) suf = e[1]; }
+    return n + suf;
+}
+function famFits(expected, fam, deg, k) {
+    if (fam === 'sus') return expected !== 'dim';
+    if (expected === 'dim') return fam === 'dim' || fam === 'hdim';
+    if (expected === 'min') return fam === 'min';
+    if (fam === 'maj') return true;
+    if (fam === 'dom') return deg === 4 || (k.mode === 'minor' && deg === 6);
+    return false;
+}
+
+const BORROWED = {
+    major: [{ iv: 5, fam: ['min'], id: 'iv' }, { iv: 10, fam: ['maj', 'dom'], id: 'bVII' }, { iv: 8, fam: ['maj'], id: 'bVI' },
+            { iv: 3, fam: ['maj'], id: 'bIII' }, { iv: 0, fam: ['min'], id: 'i' }, { iv: 7, fam: ['min'], id: 'v' },
+            { iv: 2, fam: ['dim', 'hdim'], id: 'iiø' }, { iv: 1, fam: ['maj'], id: 'bII' }],
+    minor: [{ iv: 0, fam: ['maj'], id: 'picardia' }, { iv: 5, fam: ['maj', 'dom'], id: 'IVdor' }, { iv: 2, fam: ['min'], id: 'iidor' },
+            { iv: 1, fam: ['maj'], id: 'bII' }]
+};
+
+// ¿El tema tiene armonía de blues? (I7 y IV7 en un tono mayor)
+function songFlags(syms, k) {
+    let i7 = false, iv7 = false;
+    syms.forEach(s => { const p = parseChord(s); if (!p || family(p.q) !== 'dom') return; const iv = mod(p.pc - k.tonic.pc); if (iv === 0) i7 = true; if (iv === 5) iv7 = true; });
+    return { blues: k.mode === 'major' && i7 && iv7 };
+}
+
+// Analiza un acorde dentro del tono. next = acorde siguiente (para saber si resuelve).
+function analyzeChord(sym, k, next, flags = {}) {
+    const p = parseChord(sym);
+    if (!p) return { cat: 'none', roman: '', sym };
+    const iv = mod(p.pc - k.tonic.pc), fam = family(p.q), deg = k.d.semis.indexOf(iv);
+    const roman = romanFor(iv, fam, p.q, k, p.letter);
+    const np = next ? parseChord(next) : null;
+    const nextIv = np ? mod(np.pc - k.tonic.pc) : null;
+    const base = { sym, p, iv, fam, roman };
+    if (deg >= 0 && famFits(k.d.fam[deg], fam, deg, k)) return { ...base, cat: 'diat', deg };
+    if (k.mode === 'minor' && iv === 7 && fam === 'min') return { ...base, cat: 'diat', deg: 4, variant: 'veolico' };
+    if (k.mode === 'minor' && iv === 11 && (fam === 'dim' || fam === 'hdim')) return { ...base, cat: 'diat', deg: 4, variant: 'viiarm' };
+    if ((fam === 'dim' || fam === 'hdim') && np && mod(np.pc - p.pc) === 1) return { ...base, cat: 'pasaje' };
+    const tIv = mod(iv + 5), tDeg = k.d.semis.indexOf(tIv);
+    const validTarget = tDeg > 0 && k.d.fam[tDeg] !== 'dim';
+    const secInfo = () => ({ ...base, cat: 'sec', tDeg, tIv, resolves: nextIv === tIv, roman: 'V/' + k.d.roman[tDeg].replace('°', '') });
+    if (flags.blues && fam === 'dom' && (iv === 0 || iv === 5)) return { ...base, cat: 'blues' };
+    if ((fam === 'dom' || fam === 'maj') && validTarget && nextIv === tIv) return secInfo();
+    const b = BORROWED[k.mode].find(x => x.iv === iv && x.fam.includes(fam));
+    if (b) return { ...base, cat: 'prest', id: b.id };
+    if (fam === 'dom' && validTarget) return secInfo();
+    return { ...base, cat: 'crom' };
+}
+
+const CAT_LABEL = { diat: 'Del tono', sec: 'Dominante secundaria', prest: 'Préstamo modal', blues: 'Blues', pasaje: 'De paso', crom: 'De afuera', none: '' };
+
+function explain(a, k) {
+    const T = k.name, KL = keyLabel(k), P = prettyNote;
+    const TS = KL.replace(/ (mayor|menor)$/, '');
+    const lt = P(noteAt(k.tonic, 6, 11));
+    const dc = (i) => P(noteAt(k.tonic, i, k.d.semis[i])) + k.d.tri[i];
+    const S = prettyChord(a.sym);
+    if (a.cat === 'diat') {
+        if (a.variant === 'veolico') return `V menor, de la escala menor natural (modo eólico). Sin la sensible (${lt}) la resolución es más suave y "modal". Es común en rock, pop y música modal; en folklore y tango lo habitual es el V mayor (${dc(4)}).`;
+        if (a.variant === 'viiarm') return `Disminuido sobre la sensible (${lt}), de la escala menor armónica. Funciona como un V7 sin fundamental y resuelve en ${dc(0)}.`;
+        const M = {
+            major: [
+                'Tónica: el centro del tema, el lugar de reposo. Todo tiende a volver acá.',
+                'Subdominante: se aleja del reposo y prepara al V. Es la primera parte del famoso ii – V – I.',
+                'Función de tónica (más débil): comparte dos notas con el I. Suele llevar al vi o al IV.',
+                'Subdominante: se aleja de la tónica sin tensión fuerte. Puede ir al V o volver al I (cadencia plagal).',
+                `Dominante: el acorde de mayor tensión. Su tercera (${lt}) es la sensible, que quiere subir a ${P(T)}. Por eso pide volver al I.`,
+                'Relativo menor del tono: cumple función de tónica pero con color melancólico. Es el acorde de la cadencia rota (V → vi).',
+                'Disminuido sobre la sensible: funciona como un V7 sin fundamental y tiende a resolver al I.'],
+            minor: [
+                'Tónica menor: el centro del tema y lugar de reposo.',
+                'Subdominante: prepara al V. En menor el ii es disminuido (o semidisminuido si lleva séptima).',
+                `Relativo mayor: comparte la escala con ${dc(2)} mayor. Da luz dentro del tono menor.`,
+                'Subdominante menor: se aleja del reposo. Suele llevar al V o volver al i.',
+                `En ${TS} menor natural el V sería ${P(noteAt(k.tonic, 4, 7))}m. Se usa ${dc(4)} mayor, de la escala menor armónica: su tercera (${lt}) es la sensible que sube a ${P(T)} y le da fuerza a la resolución. Es lo habitual en casi toda la música en menor: folklore, tango, bolero, rock.`,
+                'Función de subdominante (o de tónica, según el contexto). Muy usado en i – VI – VII y en la cadencia andaluza.',
+                a.fam === 'dom' ? `Con séptima funciona como dominante del III (${dc(2)}), al que suele llevar.` : 'Subtónica: en menor natural el VII es mayor. Suele llevar al III o volver al i.']
+        };
+        return M[k.mode][a.deg];
+    }
+    if (a.cat === 'sec') {
+        const target = P(noteAt(k.tonic, a.tDeg, k.d.semis[a.tDeg])) + k.d.tri[a.tDeg];
+        const lt2 = P(spell(mod(a.p.letter + 2, 7), mod(a.p.pc + 4)));
+        return `${S} prepara a ${target} como si fuera su propio V. Su tercera (${lt2}) es la sensible de ${target} y no pertenece a ${KL}: por eso suena "de afuera", pero lógico.` +
+            (a.resolves ? ` Acá resuelve en ${target}, como se espera.` : ` Acá no resuelve en ${target}: queda como color o lleva a otro lado.`);
+    }
+    if (a.cat === 'pasaje') return `Disminuido de paso: conecta por semitono con el acorde siguiente. Agrega tensión cromática entre dos acordes.`;
+    if (a.cat === 'blues') return `En el blues, el I, el IV y el V llevan séptima menor (son acordes de dominante), aunque en la escala mayor solo el V la tiene. Esa séptima "de afuera" (${P(spell(mod(a.p.letter + 6, 7), mod(a.p.pc + 10)))}) es justamente lo que da el sonido del blues.`;
+    if (a.cat === 'prest') {
+        const b6 = P(noteAt(k.tonic, 5, 8)), M6 = P(noteAt(k.tonic, 5, 9));
+        return {
+            iv: `iv menor prestado de ${TS} menor (intercambio modal). Su ${b6} (♭6 del tono) le da un color nostálgico. Muy usado en pop, rock y baladas, sobre todo como IV – iv – I.`,
+            bVII: `♭VII prestado (del modo mixolidio o de ${TS} menor). Es uno de los acordes "de afuera" más comunes del rock y el pop: ♭VII – IV – I, ♭VII – I.`,
+            bVI: `♭VI prestado de ${TS} menor. Da un giro dramático o épico; frecuente en rock, pop y bandas de sonido (♭VI – ♭VII – I).`,
+            bIII: `♭III prestado de ${TS} menor. Común en rock y blues-rock (I – ♭III – IV).`,
+            i: `El I en menor: un cambio de modo (de ${TS} mayor a ${TS} menor). Oscurece momentáneamente el tema.`,
+            v: `V menor prestado (mixolidio o menor): no tiene sensible, así que no "empuja" hacia el I. Suena más relajado; común en rock y pop.`,
+            'iiø': `ii semidisminuido prestado de ${TS} menor: prepara al V con más tensión que el ii común. Muy usado en jazz.`,
+            bII: `♭II (acorde napolitano): mayor, sobre el segundo grado rebajado. Muy expresivo; típico de la música clásica y del flamenco (modo frigio).`,
+            picardia: `I mayor en un tema menor: si aparece al final, es la "tercera de picardía", un cierre luminoso usado desde el barroco. En el medio del tema suele funcionar como dominante del iv.`,
+            IVdor: `IV mayor dentro de un tono menor: viene del modo dórico (la 6ª mayor, ${M6}). Típico de rock, funk, jazz modal y mucha música latina.`,
+            iidor: `ii menor (dórico): tiene la 6ª mayor del modo dórico (${M6}). Suaviza la tensión del ii° habitual.`
+        }[a.id];
+    }
+    if (a.cat === 'crom') return `No pertenece a ${KL} ni a los préstamos más comunes. Puede ser un acorde de paso, un color buscado o el comienzo de una modulación (cambio de tono): escuchalo en contexto.`;
+    return '';
+}
+
+// ¿Qué suele venir después? Devuelve índices de grado del tono.
+const NEXT = { major: { 0: [3, 4, 5, 1], 1: [4], 2: [5, 3], 3: [4, 0, 1], 4: [0, 5], 5: [1, 3, 4], 6: [0] },
+               minor: { 0: [3, 5, 4, 6], 1: [4], 2: [5, 3, 6], 3: [4, 0, 6], 4: [0, 5], 5: [3, 1, 4], 6: [2, 0] } };
+function suggestNext(a, k) {
+    if (!a || a.cat === 'none') return [];
+    if (a.cat === 'diat') return NEXT[k.mode][a.deg] || [];
+    if (a.cat === 'sec') return [a.tDeg];
+    if (a.cat === 'prest') return ({ iv: [0], bVII: [0, 3], bVI: [6, 4], bIII: [3], i: [3, 0], v: [0, 3], 'iiø': [4], bII: [4], picardia: [3], IVdor: [0], iidor: [4] }[a.id] || []).filter(x => x < 7);
+    if (a.cat === 'blues') return a.iv === 0 ? [3, 4] : a.iv === 5 ? [0] : [3, 0];
+    return [];
+}
+
+// Cadencias y progresiones del tema
+function findPatterns(seq, k, sectionEnds) {
+    const out = [], seen = {};
+    const add = (type, chords, text) => { if (seen[type]) { seen[type].count++; return; } seen[type] = { type, chords, text, count: 1 }; out.push(seen[type]); };
+    const isV = a => a && a.iv === 7 && (a.fam === 'maj' || a.fam === 'dom');
+    const isI = a => a && a.iv === 0 && (k.mode === 'major' ? (a.fam === 'maj' || a.fam === 'sus') : a.fam === 'min');
+    const P = s => prettyChord(s);
+    const lt = prettyNote(noteAt(k.tonic, 6, 11));
+    for (let i = 1; i < seq.length; i++) {
+        const a = seq[i - 1], b = seq[i], z = i >= 2 ? seq[i - 2] : null;
+        if (isV(a) && isI(b)) {
+            if (z && z.iv === 2 && (z.fam === 'min' || z.fam === 'hdim' || z.fam === 'dim'))
+                add('iiVI', [z.sym, a.sym, b.sym], 'ii – V – I: subdominante → dominante → tónica. Es el movimiento más común del jazz y la bossa nova, y aparece por todos lados en el pop.');
+            else add('aut', [a.sym, b.sym], `V → I: cadencia auténtica. La resolución más fuerte: la sensible (${lt}) sube a la tónica. Cierra frases y temas.`);
+        }
+        if (a.iv === 5 && isI(b)) {
+            if (k.mode === 'major' && a.fam === 'min') add('plagm', [a.sym, b.sym], 'iv → I: cadencia plagal menor. La ♭6 del iv baja a la 5ª del I: suena nostálgica.');
+            else add('plag', [a.sym, b.sym], 'IV → I: cadencia plagal. Una resolución suave, sin la tensión del V (el "amén" de los himnos).');
+        }
+        if (isV(a) && ((k.mode === 'major' && b.iv === 9 && b.fam === 'min') || (k.mode === 'minor' && b.iv === 8 && b.fam === 'maj')))
+            add('rota', [a.sym, b.sym], 'V → vi: cadencia rota (engañosa). El oído espera el I y aparece otro acorde: sirve para estirar una frase.');
+        if (a.cat === 'sec' && a.resolves) add('sec', [a.sym, b.sym], `${P(a.sym)} → ${P(b.sym)}: la dominante secundaria resuelve donde se espera.`);
+    }
+    (sectionEnds || []).forEach(a => { if (isV(a)) add('semi', [a.sym], 'Una sección termina en el V: semicadencia. La frase queda abierta, pidiendo seguir.'); });
+    const ivs = seq.map(a => a.iv + ':' + (['min', 'dim', 'hdim'].includes(a.fam) ? 'm' : 'M'));
+    const has = (pat) => { for (let i = 0; i + pat.length <= ivs.length; i++) if (pat.every((p, j) => ivs[i + j] === p)) return seq.slice(i, i + pat.length).map(a => a.sym); return null; };
+    let r;
+    if (k.mode === 'major') {
+        if ((r = has(['0:M', '7:M', '9:m', '5:M']))) add('pop', r, 'I – V – vi – IV: la progresión más usada del pop y el rock de las últimas décadas.');
+        if ((r = has(['0:M', '9:m', '5:M', '7:M']))) add('doowop', r, 'I – vi – IV – V: la progresión de los años 50 (doo-wop) y de muchísimas baladas.');
+    } else {
+        if ((r = has(['0:m', '10:M', '8:M', '7:M']))) add('andaluza', r, 'i – VII – VI – V: cadencia andaluza. Un descenso por grados típico del flamenco, presente también en rock y folklore.');
+        if ((r = has(['0:m', '8:M', '3:M', '10:M']))) add('popmenor', r, 'i – VI – III – VII: la versión en menor de la progresión pop.');
+    }
+    if (seq.some(a => a.cat === 'blues')) add('blues', [], 'I, IV y V con séptima: armonía de blues.');
+    return out;
+}
+
+// Plantillas de progresiones, en el tono actual
+const TEMPLATES = {
+    major: [
+        { name: 'Pop (I–V–vi–IV)', bars: [[0, ''], [7, ''], [9, 'm'], [5, '']], steps: [0, 4, 5, 3] },
+        { name: 'Doo-wop (I–vi–IV–V)', bars: [[0, ''], [9, 'm'], [5, ''], [7, '']], steps: [0, 5, 3, 4] },
+        { name: 'ii–V–I (jazz)', bars: [[2, 'm7'], [7, '7'], [0, 'maj7'], [0, 'maj7']], steps: [1, 4, 0, 0] },
+        { name: 'Blues de 12 compases', bars: [[0, '7'], [0, '7'], [0, '7'], [0, '7'], [5, '7'], [5, '7'], [0, '7'], [0, '7'], [7, '7'], [5, '7'], [0, '7'], [7, '7']], steps: [0, 0, 0, 0, 3, 3, 0, 0, 4, 3, 0, 4] }],
+    minor: [
+        { name: 'Típica en menor (i–iv–V–i)', bars: [[0, 'm'], [5, 'm'], [7, '7'], [0, 'm']], steps: [0, 3, 4, 0] },
+        { name: 'Andaluza (i–VII–VI–V)', bars: [[0, 'm'], [10, ''], [8, ''], [7, '']], steps: [0, 6, 5, 4] },
+        { name: 'Pop en menor (i–VI–III–VII)', bars: [[0, 'm'], [8, ''], [3, ''], [10, '']], steps: [0, 5, 2, 6] }]
+};
+function templateChords(t, k) { return t.bars.map(([semis, q], i) => noteAt(k.tonic, t.steps[i], semis) + q); }
+
+// Transponer conservando la buena escritura (C#/Db)
+function transposeChord(sym, fromK, toK) {
+    const p = parseChord(sym); if (!p) return sym;
+    const mv = (letter, pc) => noteAt(toK.tonic, mod(letter - fromK.tonic.letter, 7), mod(pc - fromK.tonic.pc));
+    return mv(p.letter, p.pc) + p.q + (p.bass ? '/' + mv(p.bass.letter, p.bass.pc) : '');
+}
+
+// Notas para el piano
+function chordMidis(sym) {
+    const p = parseChord(sym); if (!p) return null;
+    const fam = family(p.q), q = p.q;
+    let iv = { maj: [0, 4, 7], min: [0, 3, 7], dim: [0, 3, 6], hdim: [0, 3, 6, 10], aug: [0, 4, 8], dom: [0, 4, 7, 10], sus: /sus2/.test(q) ? [0, 2, 7] : [0, 5, 7] }[fam].slice();
+    if (fam === 'dom' && /sus/.test(q)) iv = [0, 5, 7, 10];
+    if (fam === 'maj' && /maj7|M7|Δ/.test(q)) iv.push(11);
+    if (fam === 'min' && /maj7/.test(q)) iv.push(11); else if (fam === 'min' && /7/.test(q)) iv.push(10);
+    if (fam === 'dim' && /7/.test(q)) iv.push(9);
+    if (/6/.test(q) && !/7/.test(q)) iv.push(9);
+    if (/9/.test(q)) iv.push(14);
+    const bassPc = p.bass ? p.bass.pc : p.pc;
+    return { bass: 48 + bassPc, chord: iv.map(x => 60 + p.pc + x) };
+}
+
+// ================== TEXTO ⇄ BLOQUES (formato compatible con la versión anterior) ==================
+function parseText(text) {
+    const blocks = []; let cur = null;
+    const nb = (name) => { cur = { name: name || '', repeat: 1, bars: [], note: '' }; blocks.push(cur); };
+    (text || '').split(/\r?\n/).forEach(raw => {
+        let line = raw.trim(); if (!line) return;
+        const sec = line.match(/^\[([^\]]*)\]/);
+        if (sec) { nb(sec[1].trim()); line = line.slice(sec[0].length).trim(); if (!line) return; }
+        let rep = null; const rm = line.match(/\s*x(\d+)\s*$/i);
+        if (rm && line.includes('|')) { rep = Math.min(99, parseInt(rm[1], 10)); line = line.slice(0, rm.index).trim(); }
+        if (line.includes('|')) {
+            const bars = line.split('|').map(x => x.trim()).filter(x => x !== '').map(m => {
+                if (m === '-' || m === '—') return [];
+                const marked = []; let mm; const re = /[●·]\s*([^●·]+)/g;
+                while ((mm = re.exec(m)) !== null) if (mm[1].trim()) marked.push(...mm[1].trim().split(/\s+/));
+                return (marked.length ? marked : m.split(/\s+/)).filter(Boolean).slice(0, 8);
+            });
+            if (!cur || (cur.bars.length && (rep || cur.repeat > 1))) nb(cur && !cur.bars.length ? cur.name : '');
+            cur.bars.push(...bars);
+            if (rep && rep > 1) cur.repeat = rep;
+        } else {
+            if (!cur) nb('');
+            cur.note += (cur.note ? '\n' : '') + line;
+        }
+    });
+    return blocks;
+}
+function blocksToText(blocks) {
+    return blocks.map(b => {
+        const parts = [];
+        if (b.name || !b.bars.length) parts.push(`[${b.name || 'Sección'}]`);
+        if (b.bars.length) parts.push('| ' + b.bars.map(bar => bar.length ? bar.join(' ') : '-').join(' | ') + ' |' + (b.repeat > 1 ? ` x${b.repeat}` : ''));
+        if (b.note) parts.push(b.note);
+        return parts.join('\n');
+    }).join('\n\n');
+}
+
+
+</script>
+<script>
+// ================== ESCALAS, POSICIONES Y PROGRESIONES (usa engine.js) ==================
+const SCALES = [
+    { id: 'ionian', g: 'Modos de la escala mayor', name: 'Mayor (jónico)', semis: [0, 2, 4, 5, 7, 9, 11], steps: [0, 1, 2, 3, 4, 5, 6], desc: 'La escala mayor: la base de casi toda la música tonal. Sonido alegre y estable.' },
+    { id: 'dorian', g: 'Modos de la escala mayor', name: 'Dórico', semis: [0, 2, 3, 5, 7, 9, 10], steps: [0, 1, 2, 3, 4, 5, 6], desc: 'Menor con la 6ª mayor: suena menor pero más luminoso. Muy usado en funk, rock, jazz y música latina.' },
+    { id: 'phrygian', g: 'Modos de la escala mayor', name: 'Frigio', semis: [0, 1, 3, 5, 7, 8, 10], steps: [0, 1, 2, 3, 4, 5, 6], desc: 'Menor con la 2ª menor: sonido oscuro y "español". Es la base del flamenco.' },
+    { id: 'lydian', g: 'Modos de la escala mayor', name: 'Lidio', semis: [0, 2, 4, 6, 7, 9, 11], steps: [0, 1, 2, 3, 4, 5, 6], desc: 'Mayor con la 4ª aumentada: sonido flotante, de ensueño. Muy usado en bandas de sonido.' },
+    { id: 'mixolydian', g: 'Modos de la escala mayor', name: 'Mixolidio', semis: [0, 2, 4, 5, 7, 9, 10], steps: [0, 1, 2, 3, 4, 5, 6], desc: 'Mayor con la 7ª menor: el sonido del rock, el blues y el funk sobre acordes de séptima (dominante).' },
+    { id: 'aeolian', g: 'Modos de la escala mayor', name: 'Menor natural (eólico)', semis: [0, 2, 3, 5, 7, 8, 10], steps: [0, 1, 2, 3, 4, 5, 6], desc: 'La escala menor "pura": melancólica. Es el relativo menor de la escala mayor.' },
+    { id: 'locrian', g: 'Modos de la escala mayor', name: 'Locrio', semis: [0, 1, 3, 5, 6, 8, 10], steps: [0, 1, 2, 3, 4, 5, 6], desc: 'Con 2ª menor y 5ª disminuida: muy inestable. Se usa sobre el acorde semidisminuido (m7♭5).' },
+    { id: 'harmonic', g: 'Menores', name: 'Menor armónica', semis: [0, 2, 3, 5, 7, 8, 11], steps: [0, 1, 2, 3, 4, 5, 6], desc: 'Menor natural con la 7ª mayor: aparece la sensible y el V se vuelve mayor (E7 en La menor). Típica de folklore, tango, flamenco y música clásica.' },
+    { id: 'melodic', g: 'Menores', name: 'Menor melódica', semis: [0, 2, 3, 5, 7, 9, 11], steps: [0, 1, 2, 3, 4, 5, 6], desc: 'Menor con 6ª y 7ª mayores (en jazz se usa igual subiendo y bajando). Base de muchos sonidos del jazz.' },
+    { id: 'pentmaj', g: 'Pentatónicas y blues', name: 'Pentatónica mayor', semis: [0, 2, 4, 7, 9], steps: [0, 1, 2, 4, 5], desc: 'La escala mayor sin 4ª ni 7ª: cinco notas sin semitonos, que casi nunca "chocan". Country, folk, rock y pop.' },
+    { id: 'pentmin', g: 'Pentatónicas y blues', name: 'Pentatónica menor', semis: [0, 3, 5, 7, 10], steps: [0, 2, 3, 4, 6], desc: 'La escala menor sin 2ª ni 6ª: la más usada para improvisar en rock y blues.' },
+    { id: 'blues', g: 'Pentatónicas y blues', name: 'Blues', semis: [0, 3, 5, 6, 7, 10], steps: [0, 2, 3, 4, 4, 6], desc: 'Pentatónica menor más la 5ª disminuida (♭5), la "blue note". El sonido del blues.' }
+];
+const scaleById = id => SCALES.find(s => s.id === id) || SCALES[0];
+const MAJ_SEMIS = [0, 2, 4, 5, 7, 9, 11];
+const ACC_SYM = { '-2': '𝄫', '-1': '♭', '0': '', '1': '♯', '2': '𝄪' };
+function degreeLabel(semis, step) { let d = semis - MAJ_SEMIS[step]; if (d > 6) d -= 12; if (d < -6) d += 12; return (ACC_SYM[d] ?? '') + (step + 1); }
+function intervalName(semis, step) {
+    const N = { 0: 'Tónica', 1: 'Segunda menor', 2: 'Segunda mayor', 3: step === 1 ? 'Segunda aumentada' : 'Tercera menor', 4: 'Tercera mayor', 5: 'Cuarta justa',
+                6: step === 3 ? 'Cuarta aumentada' : 'Quinta disminuida', 7: 'Quinta justa', 8: step === 4 ? 'Quinta aumentada' : 'Sexta menor', 9: 'Sexta mayor', 10: 'Séptima menor', 11: 'Séptima mayor' };
+    return N[semis];
+}
+function scaleNotes(tonicName, sc) { const t = parseNote(tonicName); return sc.semis.map((s, i) => ({ name: noteAt(t, sc.steps[i], s), pc: (t.pc + s) % 12, deg: degreeLabel(sc.semis[i], sc.steps[i]), semis: s, step: sc.steps[i] })); }
+const solfa = n => { const p = n[0], a = n.slice(1); return { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' }[p] + (a ? prettyNote('C' + a).slice(1) : ''); };
+
+// Nombres de los modos (escala mayor, menor armónica y menor melódica), para reconocer la escala que queda sobre cada acorde
+const MODE_NAMES = [];
+[[[0, 2, 4, 5, 7, 9, 11], ['jónico', 'dórico', 'frigio', 'lidio', 'mixolidio', 'eólico', 'locrio']],
+ [[0, 2, 3, 5, 7, 8, 11], ['menor armónica', 'locrio ♮6', 'jónico ♯5', 'dórico ♯4', 'frigio dominante', 'lidio ♯2', 'superlocrio 𝄫7']],
+ [[0, 2, 3, 5, 7, 9, 11], ['menor melódica', 'dórico ♭2', 'lidio aumentado', 'lidio dominante', 'mixolidio ♭6', 'locrio ♮2', 'alterado']]].forEach(([base, names]) => {
+    for (let r = 0; r < 7; r++) MODE_NAMES.push({ set: base.map(x => (x - base[r] + 12) % 12).sort((a, b) => a - b).join(','), name: names[r] });
+});
+function modeNameFor(pcs, rootPc) { const k = [...pcs].map(p => (p - rootPc + 12) % 12).sort((a, b) => a - b).join(','); const m = MODE_NAMES.find(x => x.set === k); return m ? m.name : null; }
+
+// ---------- Posiciones en la guitarra ----------
+// Escalas de 7 notas: 3 notas por cuerda (7 posiciones). Pentatónicas: 2 por cuerda (las 5 cajas). Blues: cajas de la pentatónica + la ♭5.
+const GUITAR = [64, 59, 55, 50, 45, 40]; // de la 1ª (aguda, arriba) a la 6ª (grave, abajo)
+const MAX_FRET = 15;
+function positions(pcs, rootPc, perString) {
+    const low = GUITAR[5], set = new Set(pcs);
+    const isIn = m => set.has(((m % 12) + 12) % 12);
+    let anchors = []; for (let f = 0; f < 12; f++) if (isIn(low + f)) anchors.push(f);
+    const r = anchors.findIndex(f => (low + f) % 12 === rootPc);
+    if (r > 0) anchors = anchors.slice(r).concat(anchors.slice(0, r));
+    return anchors.map(a => {
+        const cells = []; let p = low + a;
+        for (let s = 5; s >= 0; s--) {
+            let taken = 0;
+            // seguimos en esta cuerda mientras falten notas, o mientras la siguiente nota no llegue a la cuerda de arriba
+            // (pasa en afinaciones abiertas, donde dos cuerdas pueden estar a más de una cuarta)
+            for (;;) {
+                while (!isIn(p)) p++;
+                if (taken >= perString && !(s > 0 && p < GUITAR[s - 1])) break;
+                cells.push([s, p - GUITAR[s]]); taken++; p++;
+            }
+        }
+        const min = Math.min(...cells.map(c => c[1])), max = Math.max(...cells.map(c => c[1]));
+        // si se pasa del traste 15, la misma posición una octava más abajo; si no entra entera en 0-15, no se muestra
+        const shift = max <= MAX_FRET ? 0 : min - 12 >= 0 ? -12 : null;
+        return shift === null ? null : { anchor: a, cells: cells.map(([s, f]) => [s, f + shift]) };
+    }).filter(Boolean);
+}
+function positionsFor(sc, tonicName) {
+    const t = parseNote(tonicName), notes = scaleNotes(tonicName, sc), pcs = notes.map(n => n.pc);
+    if (sc.id === 'blues') { // cajas de la pentatónica menor, sumando la ♭5 que caiga dentro de cada caja
+        const pent = scaleNotes(tonicName, scaleById('pentmin')).map(n => n.pc), b5 = (t.pc + 6) % 12;
+        return positions(pent, t.pc, 2).map(p => {
+            const lo = Math.min(...p.cells.map(c => c[1])), hi = Math.max(...p.cells.map(c => c[1])), extra = [];
+            for (let s = 0; s < 6; s++) for (let f = Math.max(0, lo); f <= hi; f++) if ((GUITAR[s] + f) % 12 === b5) extra.push([s, f]);
+            return { anchor: p.anchor, cells: p.cells.concat(extra) };
+        });
+    }
+    return positions(pcs, t.pc, pcs.length === 5 ? 2 : 3);
+}
+
+// ---------- Sistema CAGED ----------
+// Las 5 formas abiertas del acorde de tónica (C, A, G, E, D), movidas por el mástil. Alrededor de cada forma se arma la escala.
+// Desplazamientos por cuerda (1ª…6ª) respecto del traste de la fundamental; null = no se toca.
+const CAGED_SHAPES = {
+    major: { C: [4, [-3, -2, -3, -1, 0, null]], A: [4, [0, 2, 2, 2, 0, null]], G: [5, [0, -3, -3, -3, -1, 0]], E: [5, [0, 0, 1, 2, 2, 0]], D: [3, [2, 3, 2, 0, null, null]] },
+    minor: { C: [4, [0, -2, -3, -2, 0, null]], A: [4, [0, 1, 2, 2, 0, null]], G: [5, [0, 0, -3, -3, -2, 0]], E: [5, [0, 0, 0, 2, 2, 0]], D: [3, [1, 3, 2, 0, null, null]] }
+};
+const STRING_ORD = ['1ª', '2ª', '3ª', '4ª', '5ª', '6ª'];
+function cagedFor(sc, tonicName) {
+    if (sc.id === 'blues') { // formas de la pentatónica menor + la ♭5 que caiga dentro de cada forma
+        const b5 = (parseNote(tonicName).pc + 6) % 12;
+        return cagedFor(scaleById('pentmin'), tonicName).map(c => {
+            const extra = [];
+            for (let s = 0; s < 6; s++) for (let f = c.lo; f <= c.hi; f++) if ((GUITAR[s] + f) % 12 === b5) extra.push([s, f]);
+            return Object.assign({}, c, { cells: c.cells.concat(extra) });
+        });
+    }
+    const t = parseNote(tonicName), notes = scaleNotes(tonicName, sc), set = new Set(notes.map(n => n.pc));
+    const q = sc.semis.includes(4) ? 'major' : 'minor';
+    const isIn = m => set.has(((m % 12) + 12) % 12);
+    const out = [];
+    Object.entries(CAGED_SHAPES[q]).forEach(([k, [rs, off]]) => {
+        const used = off.filter(x => x !== null);
+        let r = ((t.pc - GUITAR[rs]) % 12 + 12) % 12;
+        while (Math.min(...used) + r < 0) r += 12;
+        if (Math.max(...used) + r > MAX_FRET) return;
+        const chord = off.map((o, s) => o === null ? null : [s, o + r]).filter(c => c && isIn(GUITAR[c[0]] + c[1]));
+        const a = Math.min(...used) + r, b = Math.max(...used) + r, lo = Math.max(0, a - 1), hi = Math.min(MAX_FRET, b + 1);
+        const inW = f => f >= lo && f <= hi;
+        // Recorremos la escala de grave a agudo; pasamos a la cuerda siguiente cuando la nota ya cae cómoda ahí
+        const cells = []; let s = 5, f = lo, count = 0;
+        while (f <= hi && !isIn(GUITAR[s] + f)) f++;
+        let p = GUITAR[s] + f;
+        while (s >= 0) {
+            while (!isIn(p)) p++;
+            const here = p - GUITAR[s], next = s > 0 ? p - GUITAR[s - 1] : null;
+            const fitsNext = next !== null && inW(next);
+            if (inW(here) && !(count >= 2 && fitsNext) && count < 3) { cells.push([s, here]); count++; p++; continue; }
+            s--; count = 0;
+            if (s < 0) break;
+            if (p - GUITAR[s] < lo) { p = GUITAR[s] + lo; }
+        }
+        out.push({ shape: k, root: r, rootString: rs, lo, hi, chord, cells, q });
+    });
+    return out.sort((x, y) => x.lo - y.lo);
+}
+
+// ---------- Progresiones: tonalidad, escala sobre cada acorde y notas en común ----------
+function parseProgression(text) {
+    const toks = String(text || '').replace(/♭/g, 'b').replace(/♯/g, '#').split(/[\s,|]+/).filter(Boolean).slice(0, 24);
+    const ok = [], bad = [];
+    toks.forEach(t => { const v = t[0].toUpperCase() + t.slice(1); /^[A-G](##|#|bb|b)?[A-Za-z0-9#+°ø()\-]{0,12}(\/[A-G](#|b)?)?$/.test(v) && parseChord(v) ? ok.push(v) : bad.push(t.slice(0, 20)); });
+    return { chords: ok, bad };
+}
+function detectKeys(chords) {
+    const out = [];
+    [['major', MAJOR_KEYS], ['minor', MINOR_KEYS]].forEach(([mode, list]) => list.forEach(name => {
+        const K = makeKey(name, mode), f = songFlags(chords, K);
+        let score = chords.filter((c, i) => analyzeChord(c, K, chords[i + 1], f).cat === 'diat').length;
+        const first = parseChord(chords[0]), last = parseChord(chords[chords.length - 1]);
+        const isTonic = p => p && p.pc === K.tonic.pc && (mode === 'minor' ? family(p.q) === 'min' : ['maj', 'dom', 'sus'].includes(family(p.q)));
+        if (isTonic(first)) score += 0.6; if (isTonic(last)) score += 0.4;
+        out.push({ K, score });
+    }));
+    return out.sort((a, b) => b.score - a.score);
+}
+function chordTones(sym) {
+    const p = parseChord(sym); if (!p) return [];
+    const fam = family(p.q), q = p.q, at = (st, se) => spell((p.letter + st) % 7, (p.pc + se) % 12);
+    const t = [p.root];
+    if (/sus2/.test(q)) t.push(at(1, 2)); else if (/sus/.test(q)) t.push(at(3, 5));
+    else t.push(at(2, ['min', 'dim', 'hdim'].includes(fam) ? 3 : 4));
+    t.push(at(4, fam === 'dim' || fam === 'hdim' ? 6 : fam === 'aug' ? 8 : 7));
+    if (fam === 'hdim' || fam === 'dom' || (fam === 'min' && /7/.test(q) && !/maj7/.test(q))) t.push(at(6, 10));
+    else if (/maj7|M7|Δ/.test(q)) t.push(at(6, 11));
+    else if (fam === 'dim' && /7/.test(q)) t.push(at(6, 9));
+    if (/6/.test(q) && !/7/.test(q)) t.push(at(5, 9));
+    return t;
+}
+// Escala del tono, cambiando solo las notas que el acorde trae "de afuera" (misma letra, otra alteración)
+function chordScale(sym, K) {
+    const keyNames = DEG[K.mode].semis.map((s, d) => noteAt(K.tonic, d, s)); // mayor o menor natural
+    const names = keyNames.slice(), changed = [];
+    const tones = chordTones(sym), pcOf = n => parseNote(n).pc;
+    tones.forEach(t => {
+        if (names.some(n => pcOf(n) === pcOf(t))) return;
+        const i = names.findIndex(n => n[0] === t[0]);
+        if (i >= 0) { changed.push({ from: names[i], to: t }); names[i] = t; }
+    });
+    const pcs = new Set(names.map(pcOf)), p = parseChord(sym);
+    return { names, pcs, changed, tones, rootPc: p.pc, root: p.root, mode: modeNameFor(pcs, p.pc), keyNames };
+}
+function analyzeProgression(chords, K) {
+    const f = songFlags(chords, K);
+    const per = chords.map((c, i) => ({ sym: c, a: analyzeChord(c, K, chords[i + 1], f), cs: chordScale(c, K) }));
+    const all = per.map(x => x.cs.pcs);
+    const common = new Set([...all[0]].filter(pc => all.every(s => s.has(pc))));
+    const union = new Set(all.flatMap(s => [...s]));
+    const pentName = K.mode === 'major' ? 'pentmaj' : 'pentmin';
+    const pent = scaleNotes(K.name, scaleById(pentName));
+    const pentFits = per.map(x => pent.every(n => x.cs.pcs.has(n.pc)));
+    return { per, common, union, pent, pentName, pentFits };
+}
+
+
+</script>
+<script>
+// ================== SONIDO DE GUITARRA (cuerda pulsada + caja de resonancia) ==================
+// 1) La cuerda: Karplus-Strong afinado (la parte fraccionaria del período se corrige con un pasa-todo).
+// 2) El punto de púa: se pulsa a ~1/8 del puente, eso apaga algunos armónicos y da el timbre de guitarra.
+// 3) La caja: las resonancias de la madera y del aire se agregan con una respuesta al impulso (ConvolverNode).
+function renderPluck(freq, sr, dur, bright, pickPos) {
+    const P = sr / freq; let L = Math.floor(P - 0.5), d = P - 0.5 - L;
+    if (d < 0.1) { L -= 1; d += 1; }
+    const C = (1 - d) / (1 + d), line = new Float32Array(L), out = new Float32Array(Math.floor(sr * dur));
+    // excitación: ruido suavizado según la fuerza del ataque
+    let lp = 0; const k = bright == null ? 0.5 : bright;
+    const exc = new Float32Array(L);
+    for (let i = 0; i < L; i++) { const r = Math.random() * 2 - 1; lp += k * (r - lp); exc[i] = lp; }
+    // punto de púa: filtro peine sobre la excitación (no cambia la afinación)
+    const M = Math.max(1, Math.round((pickPos == null ? 0.13 : pickPos) * L));
+    for (let i = 0; i < L; i++) line[i] = exc[i] - exc[(i - M + L) % L];
+    let mean = 0; for (let i = 0; i < L; i++) mean += line[i]; mean /= L; for (let i = 0; i < L; i++) line[i] -= mean;
+    // las cuerdas graves suenan más tiempo que las agudas
+    const t60 = Math.max(1.3, 3.6 - freq / 380), decay = Math.pow(0.001, 1 / (freq * t60));
+    let idx = 0, prev = 0, ax = 0, ay = 0, peak = 0;
+    for (let n = 0; n < out.length; n++) {
+        const x = line[idx];
+        const avg = (0.5 * x + 0.5 * prev) * decay; prev = x;
+        const y = C * avg + ax - C * ay; ax = avg; ay = y;
+        line[idx] = y; out[n] = x; idx = idx + 1 === L ? 0 : idx + 1;
+        const a = Math.abs(x); if (a > peak) peak = a;
+    }
+    if (peak > 0) for (let n = 0; n < out.length; n++) out[n] /= peak;
+    const att = Math.floor(sr * 0.002); for (let n = 0; n < att; n++) out[n] *= n / att;           // sin "clic" al empezar
+    const fade = Math.floor(sr * 0.06); for (let n = 0; n < fade; n++) out[out.length - 1 - n] *= n / fade;
+    return out;
+}
+// Respuesta al impulso de una caja de guitarra acústica: resonancia del aire (~100 Hz), de la tapa y un poco de sala
+function bodyImpulse(sr) {
+    const len = Math.floor(sr * 0.9), ir = new Float32Array(len);
+    const modes = [[98, 0.07, 1.0], [196, 0.05, 0.8], [275, 0.04, 0.5], [390, 0.03, 0.45], [530, 0.025, 0.35], [790, 0.018, 0.25], [1150, 0.012, 0.18], [2400, 0.006, 0.1]];
+    ir[0] = 1;
+    modes.forEach(([f, tau, a]) => { const w = 2 * Math.PI * f / sr, n1 = Math.min(len, Math.floor(sr * tau * 7)); for (let n = 0; n < n1; n++) ir[n] += 0.12 * a * Math.exp(-n / (tau * sr)) * Math.sin(w * n); });
+    let lp = 0; for (let n = 0; n < len; n++) { lp += 0.25 * ((Math.random() * 2 - 1) - lp); ir[n] += 0.05 * lp * Math.exp(-n / (0.28 * sr)); } // sala chica
+    return ir;
+}
+// Salida de guitarra para Web Audio: lo que se conecte a .input suena con la caja y un poco de sala
+function makeGuitarOut(ctx) {
+    const input = ctx.createGain(), dry = ctx.createGain(), wet = ctx.createGain(), conv = ctx.createConvolver();
+    const ir = bodyImpulse(ctx.sampleRate), b = ctx.createBuffer(1, ir.length, ctx.sampleRate); b.getChannelData(0).set(ir); conv.buffer = b;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 5200; lp.Q.value = 0.5;
+    const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 70;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.005; comp.release.value = 0.2;
+    dry.gain.value = 0.55; wet.gain.value = 0.75;
+    input.connect(dry); input.connect(conv); conv.connect(wet);
+    dry.connect(hp); wet.connect(hp); hp.connect(lp); lp.connect(comp); comp.connect(ctx.destination);
+    return { input };
+}
+
+</script>
+<script>
+// ================== AFINACIONES DE GUITARRA (compartido entre Diapasón y Acordes) ==================
+// Alturas MIDI de la 6ª (grave) a la 1ª (aguda). Se guarda en el navegador y vale para todas las apps del sitio.
+const STD_TUNING = [40, 45, 50, 55, 59, 64];
+const TUNINGS = [
+    { id: 'std', name: 'Estándar', m: [40, 45, 50, 55, 59, 64] },
+    { id: 'half', name: 'Medio tono abajo', m: [39, 44, 49, 54, 58, 63] },
+    { id: 'whole', name: 'Un tono abajo', m: [38, 43, 48, 53, 57, 62] },
+    { id: 'dropd', name: 'Drop D', m: [38, 45, 50, 55, 59, 64] },
+    { id: 'dropc', name: 'Drop C', m: [36, 43, 48, 53, 57, 62] },
+    { id: 'ddropd', name: 'Doble Drop D', m: [38, 45, 50, 55, 59, 62] },
+    { id: 'dadgad', name: 'DADGAD', m: [38, 45, 50, 55, 57, 62] },
+    { id: 'openg', name: 'Open G', m: [38, 43, 50, 55, 59, 62] },
+    { id: 'opend', name: 'Open D', m: [38, 45, 50, 54, 57, 62] },
+    { id: 'opene', name: 'Open E', m: [40, 47, 52, 56, 59, 64] },
+    { id: 'openc', name: 'Open C', m: [36, 43, 48, 55, 60, 64] },
+    { id: 'custom', name: 'Personalizada', m: null }
+];
+const T_NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+const tuningNotes = m => m.map(x => T_NAMES[((x % 12) + 12) % 12]);
+// ¿Todas las cuerdas bajaron (o subieron) lo mismo? Entonces las formas de siempre siguen sirviendo.
+function tuningShift(m) { const d = m[0] - STD_TUNING[0]; return m.every((x, i) => x - STD_TUNING[i] === d) ? d : null; }
+// "D A D G B E" → alturas, cada cuerda lo más cerca posible de la estándar (entre 6 semitonos abajo y 5 arriba)
+function parseTuningText(text) {
+    const toks = String(text || '').replace(/♭/g, 'b').replace(/♯/g, '#').trim().split(/[\s,-]+/).filter(Boolean);
+    if (toks.length !== 6) return null;
+    const out = [];
+    for (let i = 0; i < 6; i++) {
+        const m = /^([A-Ga-g])(#|b)?$/.exec(toks[i]); if (!m) return null;
+        const pc = (({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 })[m[1].toUpperCase()] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0) + 12) % 12;
+        let best = null; for (let d = -6; d <= 5; d++) { const x = STD_TUNING[i] + d; if (((x % 12) + 12) % 12 === pc) best = x; }
+        out.push(best);
+    }
+    return out;
+}
+function loadTuning() {
+    try {
+        const t = JSON.parse(localStorage.getItem('guitar_tuning') || 'null');
+        if (t && Array.isArray(t.m) && t.m.length === 6 && t.m.every(x => Number.isInteger(x) && x >= 28 && x <= 72) && TUNINGS.some(p => p.id === t.id)) return t;
+    } catch (e) {}
+    return { id: 'std', m: STD_TUNING.slice() };
+}
+function saveTuning(t) { try { localStorage.setItem('guitar_tuning', JSON.stringify({ id: t.id, m: t.m })); } catch (e) {} }
+function tuningLabel(t) { const p = TUNINGS.find(x => x.id === t.id); return `${p ? p.name : 'Personalizada'} (${tuningNotes(t.m).join(' ')})`; }
+
+</script>
+<script>
+// ================== LECTURA EN VOZ ALTA (voz del dispositivo, gratis, sin internet extra) ==================
+// Usa la síntesis de voz del navegador (speechSynthesis). Elige una voz en español (prefiere Argentina / Latinoamérica).
+// Antes de leer, traduce los símbolos musicales a palabras: "F♯m" → "Fa sostenido menor", "V/ii" → "cinco de dos".
+(function () {
+    var SOL = { C: 'Do', D: 'Re', E: 'Mi', F: 'Fa', G: 'Sol', A: 'La', B: 'Si' };
+    var QUAL = [['m7♭5', 'semidisminuido'], ['m7b5', 'semidisminuido'], ['maj7', 'con séptima mayor'], ['7sus4', 'siete sus cuatro'], ['dim7', 'disminuido siete'], ['m7', 'menor siete'], ['m6', 'menor seis'], ['dim', 'disminuido'], ['aug', 'aumentado'],
+        ['sus2', 'sus dos'], ['sus4', 'sus cuatro'], ['add9', 'add nueve'], ['m', 'menor'], ['7', 'siete'], ['9', 'nueve'], ['6', 'seis'], ['5', 'quinta'], ['°', 'disminuido'], ['ø', 'semidisminuido']];
+    var ROMAN = { i: 'uno', ii: 'dos', iii: 'tres', iv: 'cuatro', v: 'cinco', vi: 'seis', vii: 'siete' };
+    function acc(a) { return a === '♯' || a === '#' ? ' sostenido' : a === '♭' || a === 'b' ? ' bemol' : a === '𝄪' ? ' doble sostenido' : a === '𝄫' ? ' doble bemol' : ''; }
+    function chordWords(root, a, q, bass, bassAcc) {
+        var w = SOL[root] + acc(a);
+        if (q) { for (var i = 0; i < QUAL.length; i++) if (q === QUAL[i][0]) { w += ' ' + QUAL[i][1]; break; } }
+        if (bass) w += ' con bajo en ' + SOL[bass] + acc(bassAcc);
+        return w;
+    }
+    // Pasa un texto con cifrados y números romanos a algo que la voz lea bien
+    function toSpeech(t) {
+        t = String(t || '');
+        // grados romanos: "V/ii", "♭VII", "vii°", "V7", "I–IV–V–I"
+        t = t.replace(/(^|[\s(–—\-,:\/"«])(♭?)(vii|VII|iii|III|vi|VI|iv|IV|ii|II|V|I|v|i)(°|ø)?(7)?(?=$|[\s)–—\-,.:;\/"»?!])/g, function (m, pre, fl, r, dim, sev, off, str) {
+            // "i", "v" y "vi" sueltas pueden ser palabras comunes ("lo vi"): solo se leen como grados dentro de una secuencia (I–vi–IV) o con /
+            if (['i', 'v', 'vi'].includes(r) && !dim && !sev && !fl && !/[–\-\/]/.test(pre) && !/^[–\-\/]/.test(str.slice(off + m.length))) return m;
+            var w = (fl ? 'bemol ' : '') + ROMAN[r.toLowerCase()] + (dim === '°' ? ' disminuido' : dim === 'ø' ? ' semidisminuido' : '') + (sev ? ' siete' : '');
+            return pre + w;
+        });
+        t = t.replace(/(\S) ?\/ ?(?=(dos|tres|cuatro|cinco|seis|siete|uno)\b)/g, '$1 de ');
+        // cifrados: C, F♯m, B♭maj7, E7, G/B, Am7♭5
+        t = t.replace(/(^|[\s(–—\-,:"«→])([A-G])(♯|♭|#|b)?(m7♭5|m7b5|maj7|7sus4|dim7|m7|m6|dim|aug|sus2|sus4|add9|m|7|9|6|5|°|ø)?(?:\/([A-G])(♯|♭|#|b)?)?(?=$|[\s)–—\-,.:;"»?!→])/g, function (m, pre, root, a, q, bass, ba, off, str) {
+            if (root === 'A' && !a && !q && !bass && /^\s+[a-záéíóúñ]/.test(str.slice(off + m.length))) return m;   // "A la hora…" es texto, no un acorde
+            return pre + chordWords(root, a, q, bass, ba);
+        });
+        // notas con número de octava (A4, C3) y la palabra "La" seguida de sostenido ya están bien
+        t = t.replace(/([A-G])(♯|♭)?(\d)\b/g, function (m, r, a, o) { return SOL[r] + acc(a) + ' ' + o; });
+        t = t.replace(/(sostenido|bemol)\s*[♯♭]/g, '$1').replace(/(\d+)fr\b/g, 'traste $1').replace(/\.\.+/g, '.');
+        t = t.replace(/♯/g, ' sostenido').replace(/♭/g, ' bemol').replace(/→/g, ', va a, ').replace(/[–—]/g, ', ').replace(/·/g, ', ').replace(/×/g, ' por ');
+        var ORD = { 1: 'primera', 2: 'segunda', 3: 'tercera', 4: 'cuarta', 5: 'quinta', 6: 'sexta', 7: 'séptima', 9: 'novena' };
+        t = t.replace(/\b([1-79])ª/g, function (m, n) { return ORD[n] || m; }).replace(/ = /g, ' es ');
+        t = t.replace(/(\d)º/g, '$1').replace(/[🎡🎼🌗🧲🔀🎨🚪♯📖🎯🎸🎹🔊✓✅⚠️]/gu, '');
+        return t.replace(/\s+/g, ' ').trim();
+    }
+    var synth = window.speechSynthesis, voice = null, queue = [], onEnd = null, speaking = false;
+    function pickVoice() {
+        if (!synth) return null;
+        var vs = synth.getVoices() || [], es = vs.filter(function (v) { return /^es/i.test(v.lang); });
+        var pref = ['es-AR', 'es-419', 'es-US', 'es-MX', 'es-ES'];
+        for (var i = 0; i < pref.length; i++) { var f = es.filter(function (v) { return v.lang.replace('_', '-') === pref[i]; }); if (f.length) { var g = f.filter(function (v) { return /google|natural|neural|premium|enhanced/i.test(v.name); }); return g[0] || f[0]; } }
+        return es[0] || null;
+    }
+    if (synth) { voice = pickVoice(); if ('onvoiceschanged' in synth) synth.addEventListener('voiceschanged', function () { voice = pickVoice(); }); }
+    function next() {
+        if (!queue.length) { speaking = false; var cb = onEnd; onEnd = null; if (cb) cb(); return; }
+        var u = new SpeechSynthesisUtterance(queue.shift()); u.lang = voice ? voice.lang : 'es-AR'; if (voice) u.voice = voice; u.rate = 1; u.pitch = 1;
+        u.onend = next; u.onerror = function () { queue = []; next(); };
+        synth.speak(u);
+    }
+    window.FurlySpeak = {
+        supported: !!(synth && window.SpeechSynthesisUtterance),
+        hasSpanish: function () { return !!pickVoice(); },
+        toSpeech: toSpeech,
+        isSpeaking: function () { return speaking; },
+        // Lee un texto (ya convertido o no). Lo parte en oraciones porque algunos navegadores cortan las frases largas.
+        read: function (text, done) {
+            if (!this.supported) { if (done) done(); return false; }
+            this.stop(); var s = toSpeech(text); if (!s) { if (done) done(); return false; }
+            queue = s.match(/[^.!?]+[.!?]*/g) || [s]; queue = queue.map(function (x) { return x.trim(); }).filter(Boolean);
+            onEnd = done || null; speaking = true; next(); return true;
+        },
+        stop: function () { queue = []; var cb = onEnd; onEnd = null; speaking = false; try { if (synth) synth.cancel(); } catch (e) { } if (cb) cb(); },
+        get auto() { try { return localStorage.getItem('furly_tts_auto') === '1'; } catch (e) { return false; } },
+        set auto(v) { try { localStorage.setItem('furly_tts_auto', v ? '1' : '0'); } catch (e) { } }
+    };
+    window.addEventListener('pagehide', function () { try { synth && synth.cancel(); } catch (e) { } });
+})();
+
+</script>
+<script>
+// ================== LECCIONES INTERACTIVAS (compartido: Diapasón, Diccionario de acordes) ==================
+// Arriba de la herramienta aparece una tarjeta: "📖 Aprendé con lecciones" → lecciones por pasos que mueven la herramienta,
+// ejemplos para escuchar, ejercicios que se hacen tocando la herramienta, preguntas y una práctica sin fin con puntaje.
+// La app que lo usa pasa: sus lecciones, un generador de práctica y cómo parar su audio. Y avisa con FurlyLearn.event(...) cuando el usuario toca algo.
+(function () {
+    'use strict';
+    var CSS = '\
+.fl-card{background:var(--bg2);border:1px solid var(--line2);border-radius:16px;padding:12px 14px;margin:0 0 12px;position:relative}\
+.fl-card.fl-on{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}\
+.fl-banner{display:flex;align-items:center;gap:12px;flex-wrap:wrap}\
+.fl-banner .fl-ic{font-size:26px}\
+.fl-banner .fl-tx{flex:1 1 180px;min-width:0}\
+.fl-banner .fl-tx b{display:block;font-size:16px}\
+.fl-banner .fl-tx span{font-size:13px;color:var(--muted)}\
+.fl-btns{display:flex;gap:6px;flex-wrap:wrap}\
+.fl-b{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line2);background:var(--bg3);color:var(--text);font-weight:800;font-size:14px;display:inline-flex;align-items:center;gap:6px;cursor:pointer}\
+.fl-b.pri{background:var(--accent);border-color:var(--accent);color:#fff}\
+.fl-b.gh{background:transparent}\
+.fl-b:disabled{opacity:.45}\
+.fl-top{display:flex;align-items:center;gap:6px;margin-bottom:6px}\
+.fl-top .fl-sp{flex:1}\
+.fl-dots{display:flex;gap:5px}.fl-dots i{width:8px;height:8px;border-radius:50%;background:var(--line2)}.fl-dots i.on{background:var(--accent)}.fl-dots i.past{background:var(--muted)}\
+.fl-kick{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}\
+.fl-t{font-size:20px;font-weight:900;margin:2px 0 8px;letter-spacing:-.01em}\
+.fl-p{margin:0 0 9px;line-height:1.6;color:var(--text2);font-size:15.5px}.fl-p b,.fl-ul b{color:var(--text)}\
+.fl-ul{margin:0 0 9px;padding-left:20px;line-height:1.55;color:var(--text2);font-size:15px}.fl-ul li{margin-bottom:5px}\
+.fl-c{display:inline-block;font-weight:900;color:var(--chord);background:var(--bg3);border:1px solid var(--line2);border-radius:6px;padding:0 6px;margin:0 1px;white-space:nowrap;line-height:1.5}\
+.fl-ex{display:grid;gap:8px;margin:4px 0 10px}\
+.fl-exr{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;border:1px solid var(--line2);background:var(--bg3)}\
+.fl-exr.playing{border-color:var(--accent)}\
+.fl-play{flex:none;width:44px;height:44px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:17px;font-weight:900;cursor:pointer}\
+.fl-exl{min-width:0;display:flex;flex-direction:column;gap:2px}.fl-exl b{font-size:14.5px}.fl-exl span{font-size:13px;color:var(--muted)}\
+.fl-task{border:2px dashed var(--accent);border-radius:12px;padding:10px 12px;margin:4px 0 10px;background:rgba(59,130,246,.06)}\
+.fl-task.done{border-style:solid;border-color:var(--ok);background:rgba(22,163,74,.08)}\
+.fl-task .fl-tt{font-weight:800;font-size:15px}\
+.fl-task .fl-tm{font-size:14px;color:var(--text2);margin-top:4px;min-height:1.2em}\
+.fl-task .fl-tm.bad{color:var(--badtxt)}\
+.fl-q h4{margin:0 0 8px;font-size:16.5px}\
+.fl-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 8px}\
+.fl-opts button{min-height:48px;border-radius:10px;border:1px solid var(--line2);background:var(--bg3);color:var(--text);font-weight:900;font-size:16px;cursor:pointer}\
+.fl-opts button.right{background:rgba(22,163,74,.18);border-color:var(--ok)}\
+.fl-opts button.wrong{background:rgba(225,29,72,.15);border-color:#e11d48}\
+.fl-why{background:var(--bg3);border-radius:10px;padding:9px 12px;font-size:14px;line-height:1.5;margin-bottom:8px}\
+.fl-nav{display:flex;gap:8px;margin-top:6px}.fl-nav .fl-b{flex:0 0 auto}.fl-nav .fl-b.pri{flex:1}\
+.fl-list{display:grid;gap:8px;margin-top:8px}\
+.fl-item{display:flex;align-items:center;gap:12px;text-align:left;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--bg3);color:var(--text);min-height:58px;cursor:pointer;width:100%}\
+.fl-item .fl-ic{font-size:22px;width:30px;text-align:center;flex:none}\
+.fl-item .fl-tx{flex:1;display:flex;flex-direction:column;gap:2px;min-width:0}.fl-item .fl-tx b{font-size:15px}.fl-item .fl-tx span{font-size:13px;color:var(--muted);line-height:1.35}\
+.fl-item .fl-ck{font-weight:900;color:var(--muted)}.fl-item.done .fl-ck{color:var(--ok)}\
+.fl-mini{display:flex;align-items:center;gap:8px}.fl-mini .fl-tx{flex:1;min-width:0;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\
+.fl-score{font-size:13px;font-weight:800;color:var(--muted)}\
+.fl-tts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px}\
+.fl-tts label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer}\
+.fl-tts input{width:18px;height:18px;accent-color:var(--accent)}\
+.learn-btn{white-space:nowrap}@media (max-width:440px){.learn-btn .lbl{display:none}.learn-btn{width:44px;padding:0}}\
+.fl-toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:var(--ok);color:#fff;font-weight:800;padding:9px 16px;border-radius:99px;z-index:95;opacity:0;transition:opacity .25s;pointer-events:none;font-size:14px}\
+.fl-pill{position:fixed;left:50%;transform:translateX(-50%);bottom:12px;z-index:80;max-width:min(560px,calc(100% - 24px));width:max-content;background:var(--bg2);border:2px solid var(--accent);color:var(--text);border-radius:14px;padding:8px 12px;font-size:14px;font-weight:700;box-shadow:0 6px 20px var(--shadow);cursor:pointer;display:none;text-align:left;line-height:1.35}.fl-pill.on{display:block}.fl-pill.done{border-color:var(--ok)}.fl-pill small{display:block;color:var(--muted);font-weight:600}\
+.fl-x{width:36px;height:36px;border-radius:10px;border:1px solid var(--line2);background:transparent;color:var(--muted);font-weight:900;cursor:pointer}\
+@media (max-width:440px){.fl-t{font-size:18px}.fl-p{font-size:15px}.fl-opts button{font-size:15px}}';
+
+    var C = null, box = null, st = { view: 'banner', lesson: -1, step: 0, min: false }, done = [], task = null, quiz = null, practice = null, playingEx = null;
+    function $el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function btn(txt, cls, fn, aria) { var b = $el('button', 'fl-b ' + (cls || ''), txt); b.type = 'button'; if (aria) b.setAttribute('aria-label', aria); b.onclick = fn; return b; }
+    function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) { } }
+    function saveSt() { lsSet(C.app + '_learn', JSON.stringify({ done: done, lesson: st.lesson, step: st.step, view: st.view === 'practice' ? 'banner' : st.view, min: st.min })); }
+    function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+    // partes de texto: "texto", {b:'negrita'}, {c:'Am'} (cifrado), {say:'lo que lee la voz', b:'lo que se ve'}
+    function parts(parent, ps) { (ps || []).forEach(function (x) { if (x == null || x === '') return; if (typeof x === 'string') parent.appendChild(document.createTextNode(x)); else if (Array.isArray(x)) parts(parent, x); else if (x.c != null) parent.appendChild($el('span', 'fl-c', C.pretty ? C.pretty(x.c) : x.c)); else if (x.b != null) parent.appendChild($el('b', '', x.b)); }); }
+    function plain(ps) { var out = ''; (ps || []).forEach(function (x) { if (x == null) return; if (typeof x === 'string') out += x; else if (Array.isArray(x)) out += plain(x); else if (x.say != null) out += x.say; else if (x.c != null) out += (C.pretty ? C.pretty(x.c) : x.c); else if (x.b != null) out += x.b; }); return out; }
+    function stopAll() { if (C && C.stop) C.stop(); if (window.FurlySpeak) FurlySpeak.stop(); playingEx = null; }
+    function toast(m) { var t = document.getElementById('flToast'); if (!t) { t = $el('div', 'fl-toast'); t.id = 'flToast'; document.body.appendChild(t); } t.textContent = m; t.style.opacity = '1'; clearTimeout(t._h); t._h = setTimeout(function () { t.style.opacity = '0'; }, 1500); }
+    function lessons() { return C.lessons; }
+    function curSteps() { var L = lessons()[st.lesson]; return L ? L.steps() : []; }
+
+    // Barrita flotante con el ejercicio, para cuando la tarjeta quedó fuera de la pantalla (mientras se usa la herramienta)
+    var pill = null, cardVisible = true;
+    function paintPill() {
+        if (!pill) return; var on = !!(task && (st.view === 'lesson' || st.view === 'practice') && !cardVisible);
+        pill.classList.toggle('on', on); pill.classList.toggle('done', !!(task && task.done)); if (!on) return;
+        pill.innerHTML = ''; pill.appendChild(document.createTextNode((task.done ? '✅ ' : '👉 ') + plain([task.def.text])));
+        var sm = $el('small', '', task.done ? (task.def.success || '¡Bien!') + ' · tocá para seguir' : (task.msg || 'Tocá acá para ver la lección')); pill.appendChild(sm);
+    }
+    function render() {
+        if (!box) return; setTimeout(paintPill, 0); box.innerHTML = ''; box.className = 'fl-card' + (st.view === 'lesson' || st.view === 'practice' ? ' fl-on' : '');
+        if (st.view === 'lesson' && st.lesson >= 0) return st.min ? renderMini() : renderStep();
+        if (st.view === 'list') return renderList();
+        if (st.view === 'practice') return renderPractice();
+        renderBanner();
+    }
+    function nextLesson() { var Ls = lessons(); for (var i = 0; i < Ls.length; i++) if (done.indexOf(Ls[i].id) < 0) return i; return -1; }
+    function renderBanner() {
+        var Ls = lessons(), n = nextLesson(), w = $el('div', 'fl-banner');
+        var tx = $el('div', 'fl-tx'); tx.appendChild($el('b', '', '📖 Aprendé con lecciones'));
+        tx.appendChild($el('span', '', done.length ? (done.length + ' de ' + Ls.length + ' lecciones hechas' + (n >= 0 ? ' · Sigue: ' + Ls[n].title : ' · ¡Completaste todas!')) : (Ls.length + ' lecciones cortas e interactivas, con ejemplos para escuchar' + (window.FurlySpeak && FurlySpeak.supported ? ' y lectura en voz alta' : '') + '.')));
+        var bs = $el('div', 'fl-btns');
+        if (n >= 0) bs.appendChild(btn(done.length ? '▶ Seguir' : '▶ Empezar', 'pri', function () { openLesson(n, 0); }));
+        bs.appendChild(btn('Ver lecciones', '', function () { st.view = 'list'; saveSt(); render(); }));
+        if (C.practice) bs.appendChild(btn('🎯 Practicar', '', startPractice));
+        w.append(tx, bs); box.appendChild(w);
+    }
+    function renderList() {
+        var top = $el('div', 'fl-top'); top.appendChild($el('b', '', '📖 Lecciones')); top.appendChild($el('span', 'fl-sp'));
+        top.appendChild($el('span', 'fl-score', done.length + ' de ' + lessons().length));
+        top.appendChild(closeBtn()); box.appendChild(top);
+        var list = $el('div', 'fl-list');
+        lessons().forEach(function (L, i) {
+            var b = $el('button', 'fl-item' + (done.indexOf(L.id) >= 0 ? ' done' : '')); b.type = 'button';
+            var tx = $el('span', 'fl-tx'); tx.append($el('b', '', (i + 1) + '. ' + L.title), $el('span', '', L.desc));
+            b.append($el('span', 'fl-ic', L.icon), tx, $el('span', 'fl-ck', done.indexOf(L.id) >= 0 ? '✓' : '›'));
+            b.onclick = function () { openLesson(i, 0); }; list.appendChild(b);
+        });
+        box.appendChild(list);
+        if (C.practice) { var p = $el('div', 'fl-nav'); p.appendChild(btn('🎯 Practicar (preguntas y ejercicios sin fin)', 'pri', startPractice)); box.appendChild(p); }
+    }
+    function closeBtn() { var x = $el('button', 'fl-x', '✕'); x.type = 'button'; x.setAttribute('aria-label', 'Cerrar las lecciones'); x.onclick = function () { stopAll(); st.view = 'banner'; st.lesson = -1; task = null; saveSt(); if (C.onExit) C.onExit(); render(); }; return x; }
+    function openLesson(i, s) { stopAll(); st.view = 'lesson'; st.lesson = i; st.step = s || 0; st.min = false; enterStep(); }
+    function enterStep() {
+        var steps = curSteps(); if (st.step >= steps.length) st.step = steps.length - 1; var S = steps[st.step];
+        task = null; quiz = null;
+        if (S.do) { try { S.do(); } catch (e) { } }
+        if (S.task) task = { def: S.task, ctx: S.task.init ? S.task.init() : {}, done: false, msg: '', bad: false };
+        if (S.quiz) quiz = { q: S.quiz, opts: shuffle(S.quiz.opts.slice()), picked: null };
+        saveSt(); render(); scrollIntoView();
+        if (window.FurlySpeak && FurlySpeak.auto) readStep();
+    }
+    function scrollIntoView() { if (!box) return; var r = box.getBoundingClientRect(); if (r.top < 0 || r.top > window.innerHeight * 0.5) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+    function stepText(S) {
+        var t = S.t + '. ';
+        (S.p || []).forEach(function (par) { if (Array.isArray(par)) t += plain(par) + ' '; else if (par.ul) par.ul.forEach(function (li) { t += plain(li) + '. '; }); });
+        if (S.task) t += ' Ejercicio: ' + plain([S.task.text]) + '.';
+        if (S.quiz) t += ' Pregunta: ' + S.quiz.q;
+        return t;
+    }
+    function readStep() { var S = curSteps()[st.step]; if (!S || !window.FurlySpeak) return; FurlySpeak.read(stepText(S), function () { var b = box && box.querySelector('.fl-read'); if (b) b.textContent = '🔊 Leer'; }); var b = box.querySelector('.fl-read'); if (b) b.textContent = '■ Parar lectura'; }
+    function renderMini() {
+        var L = lessons()[st.lesson], S = curSteps()[st.step], w = $el('div', 'fl-mini');
+        w.appendChild($el('span', '', L.icon));
+        var tx = $el('span', 'fl-tx'); tx.textContent = 'Paso ' + (st.step + 1) + '/' + curSteps().length + ': ' + S.t + (task ? (task.done ? ' ✓' : ' · ' + plain([task.def.text])) : ''); w.appendChild(tx);
+        w.appendChild(btn('Abrir', 'pri', function () { st.min = false; saveSt(); render(); }));
+        box.appendChild(w);
+    }
+    function renderStep() {
+        var Ls = lessons(), L = Ls[st.lesson], steps = curSteps(), S = steps[st.step];
+        var top = $el('div', 'fl-top');
+        top.appendChild(btn('← Lecciones', 'gh', function () { stopAll(); st.view = 'list'; saveSt(); render(); }));
+        top.appendChild($el('span', 'fl-sp'));
+        var dots = $el('div', 'fl-dots'); steps.forEach(function (_, i) { dots.appendChild($el('i', i === st.step ? 'on' : i < st.step ? 'past' : '')); }); top.appendChild(dots);
+        var mn = $el('button', 'fl-x', '—'); mn.type = 'button'; mn.title = 'Achicar'; mn.setAttribute('aria-label', 'Achicar la lección (para ver la herramienta)'); mn.onclick = function () { st.min = true; saveSt(); render(); }; top.appendChild(mn);
+        top.appendChild(closeBtn()); box.appendChild(top);
+        box.appendChild($el('div', 'fl-kick', L.icon + ' ' + L.title));
+        box.appendChild($el('div', 'fl-t', S.t));
+        if (window.FurlySpeak && FurlySpeak.supported) {
+            var tts = $el('div', 'fl-tts'), rb = btn(FurlySpeak.isSpeaking() ? '■ Parar lectura' : '🔊 Leer', 'fl-read', function () { if (FurlySpeak.isSpeaking()) { FurlySpeak.stop(); rb.textContent = '🔊 Leer'; } else readStep(); }, 'Leer en voz alta');
+            var lb = $el('label'), ck = $el('input'); ck.type = 'checkbox'; ck.checked = FurlySpeak.auto; ck.onchange = function () { FurlySpeak.auto = ck.checked; if (ck.checked) readStep(); };
+            lb.append(ck, 'Leer cada paso en voz alta'); tts.append(rb, lb); box.appendChild(tts);
+        }
+        (S.p || []).forEach(function (par) {
+            if (Array.isArray(par)) { if (!par.length) return; var e = $el('p', 'fl-p'); parts(e, par); box.appendChild(e); }
+            else if (par.ul) { var u = $el('ul', 'fl-ul'); par.ul.forEach(function (li) { var e = $el('li'); parts(e, li); u.appendChild(e); }); box.appendChild(u); }
+        });
+        if (S.ex && S.ex.length) {
+            var ex = $el('div', 'fl-ex');
+            S.ex.forEach(function (x, xi) {
+                var row = $el('div', 'fl-exr'), pb = $el('button', 'fl-play', '▶'); pb.type = 'button';
+                var id = st.lesson + ':' + st.step + ':' + xi;
+                var paint = function () { var on = playingEx === id; pb.textContent = on ? '■' : '▶'; pb.setAttribute('aria-label', (on ? 'Parar: ' : 'Escuchar: ') + x.label); row.classList.toggle('playing', on); };
+                pb.onclick = function () {
+                    if (playingEx === id) { stopAll(); paint(); return; }
+                    stopAll(); playingEx = id; ex.querySelectorAll('.fl-exr').forEach(function (r) { r.classList.remove('playing'); r.querySelector('.fl-play').textContent = '▶'; });
+                    var len = x.play(); paint();
+                    if (len) setTimeout(function () { if (playingEx === id) { playingEx = null; paint(); } }, len * 1000 + 200);
+                };
+                var lab = $el('div', 'fl-exl'); lab.appendChild($el('b', '', x.label)); if (x.note) lab.appendChild($el('span', '', x.note));
+                row.append(pb, lab); paint(); ex.appendChild(row);
+            });
+            box.appendChild(ex);
+        }
+        if (task) {
+            var tb = $el('div', 'fl-task' + (task.done ? ' done' : ''));
+            var tt = $el('div', 'fl-tt'); parts(tt, [task.done ? '✅ ' : '👉 ', task.def.text]); tb.appendChild(tt);
+            var tm = $el('div', 'fl-tm' + (task.bad ? ' bad' : ''), task.done ? (task.def.success || '¡Bien hecho!') : task.msg || (task.def.hint || '')); tb.appendChild(tm);
+            box.appendChild(tb);
+        }
+        if (quiz) renderQuiz(box, quiz, function () { render(); });
+        var nav = $el('div', 'fl-nav');
+        if (st.step > 0) nav.appendChild(btn('←', '', function () { stopAll(); st.step--; enterStep(); }, 'Paso anterior'));
+        var last = st.step === steps.length - 1;
+        var nx = btn(last ? (st.lesson < Ls.length - 1 ? 'Terminar ✓ y seguir →' : 'Terminar ✓') : (task && !task.done ? 'Seguir sin hacerlo →' : 'Siguiente →'), 'pri', function () {
+            stopAll();
+            if (!last) { st.step++; enterStep(); return; }
+            if (done.indexOf(L.id) < 0) done.push(L.id);
+            toast('¡Lección completa!');
+            if (st.lesson < Ls.length - 1) openLesson(st.lesson + 1, 0); else { st.view = 'list'; st.lesson = -1; saveSt(); render(); }
+        });
+        if (task && !task.done && !last) nx.classList.remove('pri');
+        nav.appendChild(nx); box.appendChild(nav);
+    }
+    function renderQuiz(parent, qz, rerender) {
+        var w = $el('div', 'fl-q'); w.appendChild($el('h4', '', qz.q.q));
+        var o = $el('div', 'fl-opts');
+        qz.opts.forEach(function (op) {
+            var b = $el('button', '', op); b.type = 'button';
+            if (qz.picked != null) { if (op === qz.q.right) b.classList.add('right'); else if (op === qz.picked) b.classList.add('wrong'); }
+            b.onclick = function () { if (qz.picked != null) return; qz.picked = op; if (qz.onPick) qz.onPick(op === qz.q.right); if (qz.q.onAnswer) qz.q.onAnswer(op === qz.q.right); rerender(); };
+            o.appendChild(b);
+        });
+        w.appendChild(o);
+        if (qz.picked != null) w.appendChild($el('div', 'fl-why', (qz.picked === qz.q.right ? '¡Bien! ' : 'Era ' + qz.q.right + '. ') + (qz.q.why || '')));
+        parent.appendChild(w);
+    }
+    // ---- práctica sin fin ----
+    function startPractice() { stopAll(); st.view = 'practice'; st.min = false; practice = practice || { ok: 0, total: 0, streak: 0, best: +(lsGet(C.app + '_best') || 0) }; newItem(); }
+    function newItem() {
+        var it = C.practice(); practice.item = it; practice.answered = false; task = null; quiz = null;
+        if (it.do) { try { it.do(); } catch (e) { } }
+        if (it.task) task = { def: it.task, ctx: it.task.init ? it.task.init() : {}, done: false, msg: '', bad: false, practice: true };
+        if (it.quiz) { quiz = { q: it.quiz, opts: shuffle(it.quiz.opts.slice()), picked: null, onPick: score }; }
+        render(); scrollIntoView();
+    }
+    function score(ok) { if (practice.answered) return; practice.answered = true; practice.total++; if (ok) { practice.ok++; practice.streak++; if (practice.streak > practice.best) { practice.best = practice.streak; lsSet(C.app + '_best', String(practice.best)); } } else practice.streak = 0; }
+    function renderPractice() {
+        var top = $el('div', 'fl-top'); top.appendChild($el('b', '', '🎯 Práctica')); top.appendChild($el('span', 'fl-sp'));
+        top.appendChild($el('span', 'fl-score', practice.ok + '/' + practice.total + ' · racha ' + practice.streak + (practice.best ? ' · récord ' + practice.best : '')));
+        top.appendChild(closeBtn()); box.appendChild(top);
+        var it = practice.item;
+        if (it.title) box.appendChild($el('div', 'fl-kick', it.title));
+        if (task) {
+            var tb = $el('div', 'fl-task' + (task.done ? ' done' : ''));
+            var tt = $el('div', 'fl-tt'); parts(tt, [task.done ? '✅ ' : '👉 ', task.def.text]); tb.appendChild(tt);
+            tb.appendChild($el('div', 'fl-tm' + (task.bad ? ' bad' : ''), task.done ? (task.def.success || '¡Bien!') : task.msg || task.def.hint || ''));
+            box.appendChild(tb);
+        }
+        if (quiz) renderQuiz(box, quiz, function () { render(); });
+        if (it.ex) { var ex = $el('div', 'fl-nav'); ex.appendChild(btn('🔊 Escuchar de nuevo', '', function () { stopAll(); it.ex(); })); box.appendChild(ex); }
+        var nav = $el('div', 'fl-nav');
+        var answered = (quiz && quiz.picked != null) || (task && task.done);
+        if (task && !task.done) nav.appendChild(btn('Me rindo', '', function () { score(false); task.done = true; task.msg = ''; task.def.success = task.def.giveUp || task.def.success; if (task.def.reveal) task.def.reveal(); render(); }));
+        nav.appendChild(btn('Otra →', answered ? 'pri' : '', function () { stopAll(); newItem(); }));
+        box.appendChild(nav);
+    }
+    // ---- eventos de la herramienta (notas tocadas, acordes armados…) ----
+    function onEvent(ev) {
+        if (!task || task.done) return;
+        var r = task.def.check(task.ctx, ev || {}); if (!r) return;
+        task.msg = r.msg || ''; task.bad = !!r.bad;
+        if (r.done) { task.done = true; if (task.practice) score(!task.missed); if (!task.practice) toast('¡Bien hecho!'); }
+        if (r.bad) task.missed = true;
+        render();
+    }
+    window.FurlyLearn = {
+        init: function (cfg) {
+            C = cfg; if (!document.getElementById('fl-css')) { var s = document.createElement('style'); s.id = 'fl-css'; s.textContent = CSS; document.head.appendChild(s); }
+            box = $el('div', 'fl-card'); box.id = 'learnCard'; cfg.mount.parentNode.insertBefore(box, cfg.mount);
+            pill = $el('button', 'fl-pill'); pill.type = 'button'; pill.onclick = function () { box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }; document.body.appendChild(pill);
+            if ('IntersectionObserver' in window) new IntersectionObserver(function (es) { cardVisible = es[0].isIntersecting; paintPill(); }, { threshold: 0.15 }).observe(box);
+            try { var sv = JSON.parse(lsGet(cfg.app + '_learn') || '{}'); if (Array.isArray(sv.done)) done = sv.done.filter(function (id) { return cfg.lessons.some(function (L) { return L.id === id; }); }); } catch (e) { }
+            if (cfg.headButton) { var hb = $el('button', 'btn learn-btn', '📖'); hb.type = 'button'; hb.setAttribute('aria-label', 'Lecciones'); hb.title = 'Lecciones'; var l = $el('span', 'lbl', ' Aprender'); hb.appendChild(l); hb.onclick = function () { if (st.view === 'banner') { st.view = 'list'; render(); } scrollIntoView(); }; cfg.headButton.parentNode.insertBefore(hb, cfg.headButton); }
+            render();
+        },
+        event: onEvent,
+        changed: function () { onEvent({ type: 'state' }); },
+        active: function () { return st.view === 'lesson' || st.view === 'practice'; },
+        taskActive: function () { return !!(task && !task.done); },
+        open: openLesson
+    };
+})();
+
+</script>
+<script>
+(function () {
+'use strict';
+const $ = id => document.getElementById(id);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const SVGNS = 'http://www.w3.org/2000/svg';
+const P = prettyNote, PC = prettyChord;
+const pcOf = n => parseNote(n).pc;
+
+// ---------- Estado ----------
+const TONICS = ['C', 'C#', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
+const ZONES = [[0, 4], [3, 7], [5, 9], [7, 11], [9, 13], [11, 15]];
+const PALETTE = ['#fbbf24', '#c084fc', '#22c55e', '#38bdf8', '#f472b6', '#fb923c', '#ef4444'];
+const DEF = { sys: 'caged', chordOnly: false, instr: 'guitar', tab: 'scale', tonic: 'A', scale: 'pentmin', view: 'deg', pos: -1, zone: -1, painted: [], prog: 'Am Dm E7 Am', key: '', sel: -1, listen: 'arp' };
+let S = Object.assign({}, DEF);
+try {
+    const s = JSON.parse(lsGet('diap_state') || 'null');
+    if (s && typeof s === 'object') {
+        if (['guitar', 'piano'].includes(s.instr)) S.instr = s.instr;
+        if (['scale', 'prog'].includes(s.tab)) S.tab = s.tab;
+        if (TONICS.includes(s.tonic)) S.tonic = s.tonic;
+        if (SCALES.some(x => x.id === s.scale)) S.scale = s.scale;
+        if (['deg', 'name'].includes(s.view)) S.view = s.view;
+        if (['caged', 'nps'].includes(s.sys)) S.sys = s.sys;
+        S.chordOnly = s.chordOnly === true;
+        if (Number.isInteger(s.pos)) S.pos = s.pos;
+        if (Number.isInteger(s.zone) && s.zone >= -1 && s.zone < ZONES.length) S.zone = s.zone;
+        if (Array.isArray(s.painted)) S.painted = s.painted.filter(x => typeof x === 'string').slice(0, 7);
+        if (typeof s.prog === 'string') S.prog = s.prog.slice(0, 200);
+        if (typeof s.key === 'string' && /^[A-G](#|b)?\|(major|minor)$/.test(s.key)) S.key = s.key;
+        if (Number.isInteger(s.sel)) S.sel = s.sel;
+        if (['chords', 'arp', 'scale'].includes(s.listen)) S.listen = s.listen;
+    }
+} catch (e) {}
+const save = () => lsSet('diap_state', JSON.stringify(S));
+// Afinación (compartida con el Diccionario de acordes). GUITAR va de la 1ª a la 6ª cuerda.
+let TUN = loadTuning();
+function applyGuitar() { for (let i = 0; i < 6; i++) GUITAR[i] = TUN.m[5 - i]; }
+applyGuitar();
+const uniform = () => tuningShift(TUN.m) !== null;
+
+// Resultado del análisis de la progresión (se recalcula, no se guarda)
+let PR = null; // { chords, bad, keys, K, r }
+
+// ---------- Audio ----------
+let audioCtx = null, timers = [], voices = [], playing = false;
+let gOut = null; const pluckCache = new Map();
+function ctxA() { if (!audioCtx) { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); gOut = makeGuitarOut(audioCtx); } if (audioCtx.state === 'suspended') audioCtx.resume(); return audioCtx; }
+// En guitarra: cuerda pulsada con caja de resonancia (el mismo sonido que el Diccionario de acordes)
+function pluck(midi, t0, dur, vel) {
+    const ctx = ctxA();
+    if (!pluckCache.has(midi)) { const d = renderPluck(440 * Math.pow(2, (midi - 69) / 12), ctx.sampleRate, 3.2, 0.42, 0.13); const b = ctx.createBuffer(1, d.length, ctx.sampleRate); b.getChannelData(0).set(d); pluckCache.set(midi, b); }
+    const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = pluckCache.get(midi); s._midi = midi;
+    g.gain.setValueAtTime(vel * 1.4, t0); g.gain.setValueAtTime(vel * 1.4, t0 + dur); g.gain.linearRampToValueAtTime(0.0001, t0 + dur + 0.15);
+    s.connect(g); g.connect(gOut.input); s.start(t0); s.stop(t0 + dur + 0.2);
+    voices.push({ os: [s], end: t0 + dur + 0.2 });
+}
+const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
+function tone(midi, t0, dur, vel) {
+    if (S.instr === 'guitar') return pluck(midi, t0, Math.max(dur, 1.4), vel);
+    const ctx = ctxA(), f = mtof(midi), isPluck = false;
+    const o1 = ctx.createOscillator(), o2 = ctx.createOscillator(), o3 = ctx.createOscillator();
+    const g = ctx.createGain(), fl = ctx.createBiquadFilter(), g2 = ctx.createGain(), g3 = ctx.createGain();
+    o1.type = 'triangle'; o1.frequency.setValueAtTime(f, t0);
+    o2.type = 'sawtooth'; o2.frequency.setValueAtTime(f, t0); o2.detune.setValueAtTime(4, t0);
+    o3.type = 'sine'; o3.frequency.setValueAtTime(f * 2, t0);
+    g2.gain.setValueAtTime(isPluck ? 0.28 : 0.18, t0);
+    g3.gain.setValueAtTime(0.08, t0); g3.gain.exponentialRampToValueAtTime(0.001, t0 + Math.min(0.25, dur));
+    fl.type = 'lowpass'; fl.frequency.setValueAtTime(f * (isPluck ? 9 : 6), t0);
+    fl.frequency.exponentialRampToValueAtTime(f * 1.8, t0 + Math.min(isPluck ? 0.18 : 0.35, dur * 0.4));
+    fl.frequency.exponentialRampToValueAtTime(Math.max(280, f), t0 + dur);
+    g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(vel, t0 + (isPluck ? 0.004 : 0.012));
+    g.gain.exponentialRampToValueAtTime(vel * 0.45, t0 + Math.min(0.4, dur * 0.3));
+    g.gain.exponentialRampToValueAtTime(vel * 0.12, t0 + dur * 0.9);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+    o1.connect(fl); o2.connect(g2); g2.connect(fl); o3.connect(g3); g3.connect(fl); fl.connect(g); g.connect(ctx.destination);
+    const end = t0 + dur + 0.05; [o1, o2, o3].forEach(o => { o.start(t0); o.stop(end); });
+    voices.push({ os: [o1, o2, o3], end });
+}
+function flash(midi) {
+    document.querySelectorAll(`[data-m="${midi}"]`).forEach(n => { n.classList.remove('flash'); void n.getBBox; requestAnimationFrame(() => n.classList.add('flash')); });
+}
+function playNote(midi) { tone(midi, ctxA().currentTime + 0.02, 1.2, 0.3); flash(midi); }
+function stopAudio() {
+    timers.forEach(clearTimeout); timers = [];
+    if (audioCtx) { const now = audioCtx.currentTime; voices.forEach(v => { if (v.end > now) v.os.forEach(o => { try { o.stop(now); } catch (e) {} }); }); }
+    voices = []; playing = false; $('playBtn').textContent = '▶ Escuchar';
+    document.querySelectorAll('.pchord.playing').forEach(x => x.classList.remove('playing'));
+}
+// Reproduce una lista de eventos [{at (s), midis:[], dur, onStart}]
+function playSeq(evts) {
+    stopAudio(); playing = true; $('playBtn').textContent = '■ Parar';
+    const t0 = ctxA().currentTime + 0.05;
+    evts.forEach(e => {
+        e.midis.forEach((m, i) => tone(m, t0 + e.at + i * 0.012, e.dur, e.midis.length > 1 ? 0.2 : 0.3));
+        timers.push(setTimeout(() => { e.midis.forEach(flash); if (e.onStart) e.onStart(); }, (e.at + 0.05) * 1000));
+    });
+    const last = evts.length ? evts[evts.length - 1].at + evts[evts.length - 1].dur : 0;
+    timers.push(setTimeout(stopAudio, (last + 0.1) * 1000));
+}
+function chordVoicing(sym) { const v = chordMidis(sym); return v ? [v.bass].concat(v.chord) : []; }
+
+// ---------- Modelo: qué notas se muestran y cómo ----------
+// Devuelve { notes: Map(pc → {label, name, color, text}), rootPc, kind }
+// Colores del mástil según el modo (claro: madera clara tipo arce)
+const BC_DARK = { wood: '#16203a', inlay: '#24314f', fret: '#4b5b80', nut: '#cbd5e1', string: '#8a97b3', label: '#5c6a88', labelOn: '#cbd5e1', ring: '#e8edf7', sc: '#334366', off: '#2a3550' };
+const BC_LIGHT = { wood: '#efe3cc', inlay: '#d8c6a3', fret: '#a8a29e', nut: '#44403c', string: '#57534e', label: '#8a7f73', labelOn: '#292524', ring: '#0f172a', sc: '#64748b', off: '#a3b1c6' };
+let BC = window.furlyTheme && furlyTheme.get() === 'light' ? BC_LIGHT : BC_DARK;
+const COL = { tonic: '#fbbf24', main: '#3b82f6', tone: '#3b82f6', chg: '#22c55e', get sc() { return BC.sc; }, get off() { return BC.off; } };
+const DARK_TEXT = new Set(['#fbbf24', '#22c55e', '#38bdf8', '#f472b6', '#fb923c', '#c084fc']);
+const labelFor = (name, rootName) => {
+    const r = parseNote(rootName), n = parseNote(name);
+    return degreeLabel(mod(n.pc - r.pc), mod(n.letter - r.letter, 7));
+};
+function curScale() { return scaleById(S.scale); }
+function model() {
+    const notes = new Map();
+    const put = (name, color, rootName) => notes.set(pcOf(name), { name, label: S.view === 'deg' ? labelFor(name, rootName) : P(name), color, text: DARK_TEXT.has(color) ? '#0b1120' : '#fff' });
+    if (S.tab === 'scale') {
+        const sc = curScale(), ns = scaleNotes(S.tonic, sc), painting = S.painted.length > 0;
+        ns.forEach((n, i) => {
+            let c = i === 0 ? COL.tonic : COL.main;
+            if (painting && i > 0) c = S.painted.includes(n.deg) ? PALETTE[n.step] : COL.off;
+            put(n.name, c, S.tonic);
+        });
+        return { notes, rootPc: pcOf(S.tonic), kind: 'scale' };
+    }
+    if (!PR || !PR.chords.length) return { notes, rootPc: -1, kind: 'empty' };
+    if (S.sel < 0) {
+        const r = PR.r, K = PR.K, names = r.per[0].cs.keyNames;
+        [...r.common].forEach(pc => {
+            const name = names.find(n => pcOf(n) === pc) || r.per[0].cs.names.find(n => pcOf(n) === pc);
+            put(name, pc === K.tonic.pc ? COL.tonic : COL.main, K.name);
+        });
+        return { notes, rootPc: K.tonic.pc, kind: 'common' };
+    }
+    const cs = PR.r.per[S.sel].cs, tonePcs = new Set(cs.tones.map(pcOf)), chg = new Set(cs.changed.map(c => pcOf(c.to)));
+    cs.names.forEach(n => {
+        const pc = pcOf(n);
+        const c = pc === cs.rootPc ? COL.tonic : chg.has(pc) ? COL.chg : tonePcs.has(pc) ? COL.tone : COL.sc;
+        put(n, c, cs.root);
+    });
+    return { notes, rootPc: cs.rootPc, kind: 'chord' };
+}
+
+// Qué parte del mástil se resalta: posición (escalas) o zona de trastes (progresión)
+const caged = () => S.tab === 'scale' && S.sys === 'caged' && uniform();
+function curPositions() { return S.tab !== 'scale' ? [] : caged() ? cagedFor(curScale(), S.tonic) : positionsFor(curScale(), S.tonic); }
+// Notas de la forma del acorde (CAGED): las de la forma elegida, o las de las 5 si se ve todo el mástil
+function chordCells() {
+    if (!caged()) return null;
+    const ps = curPositions(), list = S.pos >= 0 && S.pos < ps.length ? [ps[S.pos]] : ps;
+    return new Set(list.flatMap(p => p.chord.map(([s, f]) => s + ':' + f)));
+}
+function focus() {
+    if (S.tab === 'scale') {
+        const ps = curPositions(); if (S.pos < 0 || S.pos >= ps.length) return null;
+        const cells = new Set(ps[S.pos].cells.map(([s, f]) => s + ':' + f)), frs = ps[S.pos].cells.map(c => c[1]);
+        return { has: (s, f) => cells.has(s + ':' + f), lo: caged() ? ps[S.pos].lo : Math.min(...frs), hi: caged() ? ps[S.pos].hi : Math.max(...frs) };
+    }
+    if (S.zone < 0) return null;
+    const [lo, hi] = ZONES[S.zone];
+    return { has: (s, f) => f >= lo && f <= hi, lo, hi };
+}
+
+// ---------- Diapasón (SVG) ----------
+const X0 = 50, FW = 52, Y0 = 22, SG = 30, NF = 15;
+const fx = f => f === 0 ? 26 : X0 + (f - 0.5) * FW;
+const sy = s => Y0 + s * SG;
+const strName = s => { const n = P(T_NAMES[GUITAR[s] % 12]); return s === 0 && GUITAR[0] % 12 === GUITAR[5] % 12 ? n.toLowerCase() : n; };
+function svg(tag, attrs, parent) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; }
+// Modo de las lecciones: "plain" = todas las notas iguales (para buscar notas), "all" = la escala marcada y el resto en gris
+const LV = { all: null };
+function lvModel() {
+    const M = model(); if (!LV.all) return M;
+    const notes = LV.all === 'plain' ? new Map() : M.notes;
+    for (let pc = 0; pc < 12; pc++) if (!notes.has(pc)) notes.set(pc, { name: T_NAMES[pc], label: P(T_NAMES[pc]), color: LV.all === 'plain' ? '#64748b' : COL.off, text: '#fff' });
+    return Object.assign({}, M, { notes });
+}
+function noteEvent(m, s, f) { if (window.FurlyLearn) FurlyLearn.event({ type: 'note', midi: m, pc: m % 12, s, f }); }
+function drawBoard() {
+    const b = $('board'); b.innerHTML = '';
+    const M = lvModel(), F = LV.all === 'plain' ? null : focus(), CH = LV.all ? null : chordCells(), only = CH && S.chordOnly;
+    // madera, trastes, marcas
+    svg('rect', { x: X0, y: Y0 - 12, width: NF * FW, height: 5 * SG + 24, rx: 4, fill: BC.wood }, b);
+    [3, 5, 7, 9, 15].forEach(f => svg('circle', { cx: fx(f), cy: Y0 + 2.5 * SG, r: 6, fill: BC.inlay }, b));
+    svg('circle', { cx: fx(12), cy: Y0 + 1.5 * SG, r: 6, fill: BC.inlay }, b); svg('circle', { cx: fx(12), cy: Y0 + 3.5 * SG, r: 6, fill: BC.inlay }, b);
+    if (F) svg('rect', { x: F.lo === 0 ? 4 : X0 + (F.lo - 1) * FW, y: Y0 - 14, width: (F.lo === 0 ? X0 - 4 : 0) + (F.hi - Math.max(F.lo, 1) + 1) * FW, height: 5 * SG + 28, rx: 8, fill: 'rgba(59,130,246,.10)', stroke: 'rgba(59,130,246,.45)', 'stroke-width': 1.5 }, b);
+    for (let f = 1; f <= NF; f++) svg('line', { x1: X0 + f * FW, y1: Y0 - 12, x2: X0 + f * FW, y2: Y0 + 5 * SG + 12, stroke: BC.fret, 'stroke-width': 2 }, b);
+    svg('rect', { x: X0 - 4, y: Y0 - 12, width: 6, height: 5 * SG + 24, fill: BC.nut, rx: 2 }, b); // cejuela
+    for (let s = 0; s < 6; s++) {
+        svg('line', { x1: 14, y1: sy(s), x2: X0 + NF * FW, y2: sy(s), stroke: BC.string, 'stroke-width': 0.8 + s * 0.38, opacity: 0.85 }, b);
+        const t = svg('text', { x: 3, y: sy(s) + 4, 'font-size': 11, fill: BC.label, 'font-weight': 700 }, b); t.textContent = strName(s);
+    }
+    for (let f = 0; f <= NF; f++) { const t = svg('text', { x: fx(f), y: 206, 'font-size': 12, fill: [3, 5, 7, 9, 12, 15].includes(f) ? BC.labelOn : BC.label, 'text-anchor': 'middle', 'font-weight': 700 }, b); t.textContent = f; }
+    // notas
+    for (let s = 0; s < 6; s++) for (let f = 0; f <= NF; f++) {
+        const m = GUITAR[s] + f, n = M.notes.get(m % 12); if (!n) continue;
+        const inF = !F || F.has(s, f), inCh = CH && CH.has(s + ':' + f);
+        if (only && !inCh) continue;
+        const g = svg('g', { class: 'nt', 'data-m': m, opacity: inF || inCh && S.pos < 0 ? 1 : 0.16, role: 'button', 'aria-label': `${P(n.name)}, cuerda ${s + 1}, traste ${f}${inCh ? ', nota del acorde' : ''}` }, b);
+        if (inCh) svg('circle', { cx: fx(f), cy: sy(s), r: 15.5, fill: 'none', stroke: BC.ring, 'stroke-width': 2.2 }, g);
+        svg('circle', { cx: fx(f), cy: sy(s), r: 12.5, fill: n.color, stroke: '#0b1120', 'stroke-width': 1.5 }, g);
+        const t = svg('text', { x: fx(f), y: sy(s) + 4.3, 'font-size': n.label.length > 2 ? 10 : 12, 'font-weight': 800, fill: n.text, 'text-anchor': 'middle' }, g); t.textContent = n.label;
+        g.addEventListener('click', () => { playNote(m); noteEvent(m, s, f); });
+    }
+}
+function updateHint() {
+    const w = $('boardWrap'), scroll = w.scrollWidth > w.clientWidth + 4;
+    $('boardHint').textContent = scroll ? '← Deslizá para ver todo el mástil (o poné el celular horizontal) · Tocá una nota para escucharla' : 'Tocá una nota para escucharla.';
+}
+function scrollToFocus(smooth) {
+    updateHint();
+    const F = focus(), w = $('boardWrap'); if (!F || w.scrollWidth <= w.clientWidth) return;
+    const scale = $('board').getBoundingClientRect().width / 880;
+    const cx = ((fx(F.lo) + fx(F.hi)) / 2) * scale;
+    const left = Math.max(0, cx - w.clientWidth / 2);
+    try { w.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' }); } catch (e) { w.scrollLeft = left; }
+}
+
+// ---------- Piano (SVG, dos octavas: Do3 a Si4) ----------
+const P_LO = 48, P_HI = 71, KW = 40;
+const isWhite = pc => [0, 2, 4, 5, 7, 9, 11].includes(pc);
+function drawPiano() {
+    const b = $('piano'); b.innerHTML = '';
+    const M = lvModel(); let wi = 0; const blacks = [];
+    for (let m = P_LO; m <= P_HI; m++) {
+        const pc = m % 12;
+        if (!isWhite(pc)) { blacks.push({ m, x: wi * KW - 12 }); continue; }
+        const x = wi * KW, n = M.notes.get(pc);
+        const g = svg('g', { class: 'key', 'data-m': m, role: 'button', 'aria-label': n ? P(n.name) : 'tecla' }, b);
+        svg('rect', { x: x + 1, y: 1, width: KW - 2, height: 170, rx: 4, fill: '#e8edf7', stroke: '#0b1120' }, g);
+        if (n) { svg('circle', { cx: x + KW / 2, cy: 128, r: 15, fill: n.color, stroke: '#0b1120', 'stroke-width': 1.5 }, g); const t = svg('text', { x: x + KW / 2, y: 132.5, 'font-size': n.label.length > 2 ? 10 : 12, 'font-weight': 800, fill: n.text, 'text-anchor': 'middle' }, g); t.textContent = n.label; }
+        const lt = svg('text', { x: x + KW / 2, y: 162, 'font-size': 11, 'font-weight': 700, fill: pc === 0 ? '#334366' : '#8a97b3', 'text-anchor': 'middle' }, g);
+        lt.textContent = pc === 0 ? 'Do' + (Math.floor(m / 12) - 1) : solfa(SHARP_NAMES[pc]);
+        g.addEventListener('click', () => { playNote(m); noteEvent(m, -1, -1); });
+        wi++;
+    }
+    blacks.forEach(({ m, x }) => {
+        const n = M.notes.get(m % 12);
+        const g = svg('g', { class: 'key', 'data-m': m, role: 'button', 'aria-label': n ? P(n.name) : 'tecla negra' }, b);
+        svg('rect', { x, y: 1, width: 24, height: 104, rx: 3, fill: '#0b1120', stroke: '#334366' }, g);
+        if (n) { svg('circle', { cx: x + 12, cy: 82, r: 11.5, fill: n.color, stroke: '#0b1120', 'stroke-width': 1.5 }, g); const t = svg('text', { x: x + 12, y: 86, 'font-size': n.label.length > 2 ? 8.5 : 10.5, 'font-weight': 800, fill: n.text, 'text-anchor': 'middle' }, g); t.textContent = n.label; }
+        g.addEventListener('click', () => { playNote(m); noteEvent(m, -1, -1); });
+    });
+}
+
+// ---------- Posiciones / zonas ----------
+function renderZones() {
+    const z = $('zones'); z.innerHTML = '';
+    const mk = (label, sub, on, fn) => { const c = el('button', 'chip' + (on ? ' on' : ''), label); c.type = 'button'; if (sub) c.appendChild(el('small', '', sub)); c.onclick = fn; z.appendChild(c); };
+    if (S.tab === 'scale') {
+        const ps = curPositions(), n7 = scaleNotes(S.tonic, curScale()).length >= 7;
+        $('zoneTitle').textContent = caged() ? 'Forma CAGED' : n7 ? 'Posición (3 notas por cuerda)' : 'Posición (las 5 cajas)';
+        if (S.pos >= ps.length) S.pos = -1;
+        mk('Todo el mástil', '', S.pos < 0, () => { S.pos = -1; update(); });
+        ps.forEach((p, i) => {
+            if (caged()) return mk('Forma ' + p.shape, `${p.lo}–${p.hi}`, S.pos === i, () => { S.pos = i; update(true); });
+            const fr = p.cells.map(c => c[1]); mk(String(i + 1), `${Math.min(...fr)}–${Math.max(...fr)}`, S.pos === i, () => { S.pos = i; update(true); });
+        });
+    } else {
+        $('zoneTitle').textContent = 'Zona del mástil (quedate ahí mientras cambian los acordes)';
+        mk('Todo el mástil', '', S.zone < 0, () => { S.zone = -1; update(); });
+        ZONES.forEach(([lo, hi], i) => mk(`${lo}–${hi}`, '', S.zone === i, () => { S.zone = i; update(true); }));
+    }
+}
+
+// ---------- Panel de información ----------
+const STEP_NAME = { 1: 'S', 2: 'T', 3: 'T½' };
+function renderScaleInfo(box) {
+    const sc = curScale(), ns = scaleNotes(S.tonic, sc), painting = S.painted.length > 0;
+    box.appendChild(el('div', 'sub', 'Notas — tocá un grado para escucharlo y pintarlo en el ' + (S.instr === 'guitar' ? 'mástil' : 'teclado')));
+    box.lastChild.style.marginTop = '0';
+    const row = el('div', 'notes');
+    ns.forEach((n, i) => {
+        const on = S.painted.includes(n.deg), c = el('button', 'nchip' + (i === 0 ? ' tonic' : '') + (on ? ' paint' : ''));
+        c.type = 'button'; if (on) { c.style.background = PALETTE[n.step]; c.style.borderColor = PALETTE[n.step]; }
+        c.title = intervalName(n.semis, n.step);
+        c.append(el('b', '', P(n.name)), el('span', '', n.deg + ' · ' + solfa(n.name)));
+        c.setAttribute('aria-pressed', on ? 'true' : 'false');
+        c.onclick = () => {
+            playNote(S.instr === 'piano' ? 48 + n.pc : GUITAR[5] + 12 + mod(n.pc - GUITAR[5]));
+            if (i === 0) return;
+            S.painted = on ? S.painted.filter(x => x !== n.deg) : S.painted.concat(n.deg); update();
+        };
+        row.appendChild(c);
+    });
+    box.appendChild(row);
+    if (painting) {
+        const names = ns.filter(n => S.painted.includes(n.deg)).map(n => `${n.deg} = ${intervalName(n.semis, n.step).toLowerCase()}`);
+        const p = el('div', 'legend'); p.textContent = 'Pintado: ' + names.join(' · ') + '. ';
+        const clr = el('button', 'btn ghost small', 'Borrar colores'); clr.type = 'button'; clr.style.minHeight = '32px'; clr.onclick = () => { S.painted = []; update(); };
+        p.appendChild(clr); box.appendChild(p);
+    }
+    // fórmula de tonos y semitonos
+    const st = sc.semis.concat(12).slice(1).map((x, i) => x - sc.semis[i]);
+    const f = el('div', 'formula'); f.innerHTML = 'Fórmula: <b>' + st.map(x => STEP_NAME[x] || x).join(' – ') + '</b> <span class="small">(T = tono, S = semitono, T½ = tono y medio)</span>';
+    box.appendChild(f);
+    box.appendChild(el('div', 'sub', sc.name + ' de ' + P(ns[0].name)));
+    box.appendChild(el('p', 'desc', sc.desc));
+    const mi = ['ionian', 'dorian', 'phrygian', 'lydian', 'mixolydian', 'aeolian', 'locrian'].indexOf(sc.id);
+    if (mi > 0) {
+        const t = parseNote(S.tonic), parent = noteAt(t, 7 - mi, 12 - MAJ_SEMIS[mi]);
+        box.appendChild(el('p', 'desc', `Tiene las mismas notas que ${P(parent)} mayor, pero con centro en ${P(ns[0].name)}. Las notas son las mismas; lo que cambia es dónde "descansa" la música, y con eso el color.`));
+    }
+    if (sc.id === 'pentmin' || sc.id === 'blues') {
+        const rel = noteAt(parseNote(S.tonic), 2, 3);
+        box.appendChild(el('p', 'desc', `Truco: la pentatónica menor de ${P(ns[0].name)} tiene las mismas notas que la pentatónica mayor de ${P(rel)}. Las mismas cajas sirven para las dos.`));
+    }
+    if (S.instr === 'guitar' && S.sys === 'caged' && !uniform()) box.appendChild(el('p', 'desc small muted', `El sistema CAGED se arma con las formas de los acordes en afinación estándar, y en ${tuningLabel(TUN)} esas formas cambian. Por eso acá te muestro las posiciones de 3 notas por cuerda, que funcionan en cualquier afinación.`));
+    if (S.instr === 'guitar' && caged()) {
+        const ps = curPositions(), q = ps[0] ? ps[0].q : 'major', chordName = P(ns[0].name) + (q === 'minor' ? 'm' : '');
+        const order = ps.map(p => p.shape).join(' – ');
+        box.appendChild(el('div', 'sub', 'Sistema CAGED'));
+        box.appendChild(el('p', 'desc', `El acorde de ${chordName} se puede tocar con 5 formas, que vienen de los acordes abiertos de ${q === 'minor' ? 'Cm, Am, Gm, Em y Dm' : 'C, A, G, E y D'}. Movidas por el mástil, se encadenan siempre en el mismo orden (C → A → G → E → D → C…): acá, desde el traste 0, ${order}.`));
+        box.appendChild(el('p', 'desc', 'Cada forma del acorde (las notas con un aro alrededor) es el esqueleto de una posición de la escala: las notas de la escala están alrededor del acorde, al alcance de la mano. Si sabés el acorde, sabés dónde está la escala.'));
+        if (S.pos >= 0 && ps[S.pos]) {
+            const p = ps[S.pos], cuerda = { 3: '4ª', 4: '5ª', 5: '6ª' }[p.rootString];
+            box.appendChild(el('p', 'desc', `Forma de ${p.shape}${q === 'minor' ? 'm' : ''}: la fundamental (${P(ns[0].name)}) está en la ${cuerda} cuerda, traste ${p.root}. Ocupa del traste ${p.lo} al ${p.hi}.`));
+        }
+        if (ns.length >= 7 && !['ionian', 'aeolian'].includes(curScale().id)) box.appendChild(el('p', 'desc small muted', `Las formas se arman sobre el acorde ${q === 'minor' ? 'menor' : 'mayor'} de la tónica, porque esta escala tiene tercera ${q === 'minor' ? 'menor' : 'mayor'}.`));
+    } else if (S.instr === 'guitar') {
+        const ps = curPositions();
+        box.appendChild(el('p', 'desc small muted', ns.length >= 7
+            ? `Las ${ps.length} posiciones usan 3 notas por cuerda: la mano casi no se mueve y es fácil tocar rápido. Cada una empieza en la nota siguiente de la escala sobre la 6ª cuerda.`
+            : `Las ${ps.length} cajas usan 2 notas por cuerda${sc.id === 'blues' ? ' (más la ♭5, la blue note)' : ''}. Se encadenan: el final de una caja es el comienzo de la siguiente.`));
+    } else {
+        box.appendChild(el('p', 'desc small muted', 'En el piano, la tónica está en amarillo. Probá tocar la escala subiendo, de la tónica a la tónica siguiente: es la forma más simple de oír su color.'));
+    }
+}
+
+const modeTxt = cs => cs.mode ? `${P(cs.root)} ${cs.mode}` : '';
+function keyScaleLabel(K) { return K.mode === 'minor' ? `${keyLabel(K)} (natural)` : keyLabel(K); }
+function listNames(arr) { return arr.map(P).join(' '); }
+function pentLine(i) {
+    const r = PR.r, K = PR.K, cs = r.per[i].cs, pn = listNames(r.pent.map(n => n.name));
+    if (r.pentFits[i]) return `La pentatónica de ${keyLabel(K)} (${pn}) entra entera en este acorde: es la opción más segura.`;
+    const clash = r.pent.filter(n => !cs.pcs.has(n.pc)).map(n => {
+        const by = cs.changed.find(c => c.from[0] === n.name[0]);
+        return `${P(n.name)}${by ? ` (el acorde tiene ${P(by.to)})` : ''}`;
+    });
+    return `Ojo con la pentatónica de ${keyLabel(K)} (${pn}): acá choca ${clash.join(', ')}. Evitá esa nota en este acorde o cambiala.`;
+}
+function renderProgInfo(box) {
+    if (!PR || !PR.chords.length) {
+        box.appendChild(el('p', 'desc', 'Escribí una progresión arriba (por ejemplo: Am F C G) y tocá "Analizar". Te muestro en qué tonalidad está, qué escala podés tocar sobre cada acorde, qué notas sirven en todos y por qué.'));
+        return;
+    }
+    const r = PR.r, K = PR.K;
+    if (S.sel < 0) {
+        const inKey = r.per.filter(x => x.a.cat === 'diat').length;
+        box.appendChild(el('div', 'sub', 'Todo el tema'));
+        box.lastChild.style.marginTop = '0';
+        box.appendChild(el('p', 'desc', `Tonalidad: ${keyLabel(K)}. ${inKey} de ${r.per.length} acordes salen directamente de su escala${PR.keys[0].K === K ? ' (por eso la elegí; si no te convence, cambiala arriba)' : ''}.`));
+        const comNames = [...model().notes.values()].map(n => n.name);
+        const comSorted = r.per[0].cs.keyNames.filter(n => comNames.includes(n)).concat(comNames.filter(n => !r.per[0].cs.keyNames.includes(n)));
+        box.appendChild(el('p', 'desc', `Notas en común — sirven sobre todos los acordes (${comSorted.length}): ${listNames(comSorted)}. Son las que ves en el ${S.instr === 'guitar' ? 'mástil' : 'teclado'}.`));
+        const changes = [];
+        r.per.forEach(x => x.cs.changed.forEach(c => { const t = `${P(c.from)} → ${P(c.to)} en ${PC(x.sym)}`; if (!changes.includes(t)) changes.push(t); }));
+        if (changes.length) box.appendChild(el('p', 'desc', `Las que cambian: ${changes.join('; ')}. La forma más simple de improvisar es pensar en la escala de ${keyScaleLabel(K)} y cambiar solo esa nota cuando llega ese acorde. Tocá el acorde para ver por qué.`));
+        else box.appendChild(el('p', 'desc', `Todos los acordes salen de la misma escala: ${keyScaleLabel(K)}. Podés tocarla entera sobre todo el tema; lo que cambia en cada acorde es qué notas "descansan" mejor (las del acorde).`));
+        const fits = r.per.filter((x, i) => r.pentFits[i]).map(x => PC(x.sym)), pn = listNames(r.pent.map(n => n.name));
+        if (fits.length === r.per.length) box.appendChild(el('p', 'desc', `La pentatónica de ${keyLabel(K)} (${pn}) sirve sobre todos los acordes sin cambiar nada.`));
+        else box.appendChild(el('p', 'desc', `La pentatónica de ${keyLabel(K)} (${pn}) sirve en ${fits.length ? fits.join(', ') : 'ninguno'}; en ${r.per.filter((x, i) => !r.pentFits[i]).map(x => PC(x.sym)).join(', ')} hay que cuidar una nota.`));
+        if (S.instr === 'guitar') box.appendChild(el('p', 'desc small muted', 'Tip: elegí una zona del mástil y quedate ahí. Al tocar cada acorde vas a ver qué nota cambia sin mover la mano.'));
+        return;
+    }
+    const x = r.per[S.sel], cs = x.cs, a = x.a, SY = PC(x.sym);
+    const head = el('h4'); head.textContent = SY;
+    if (a.roman) head.appendChild(el('span', 'tag', a.roman));
+    if (CAT_LABEL[a.cat]) head.appendChild(el('span', 'tag' + (cs.changed.length ? ' out' : ''), CAT_LABEL[a.cat]));
+    box.appendChild(head);
+    box.appendChild(el('p', 'desc', `Notas del acorde: ${listNames(cs.tones)}. Escala para tocar encima: ${listNames(cs.names)}${modeTxt(cs) ? ` = ${modeTxt(cs)}` : ''}.`));
+    const why = el('div', 'why'); why.appendChild(el('h4', '', '¿Por qué esta escala?'));
+    if (!cs.changed.length) {
+        why.appendChild(el('p', 'desc', `Todas las notas de ${SY} están en la escala de ${keyScaleLabel(K)}, así que seguís tocando la misma escala del tono.` +
+            (modeTxt(cs) ? ` Vista desde ${P(cs.root)} (la fundamental del acorde), esa escala es ${modeTxt(cs)}: es el modo que le corresponde a este grado.` : '')));
+    } else {
+        const outs = cs.changed.map(c => P(c.to)).join(' y ');
+        let t = `${SY} tiene ${outs}, que no ${cs.changed.length > 1 ? 'están' : 'está'} en ${keyScaleLabel(K)}. Mientras suena este acorde, cambiá ${cs.changed.map(c => `${P(c.from)} por ${P(c.to)}`).join(' y ')} y dejá el resto igual`;
+        t += modeTxt(cs) ? `: te queda ${modeTxt(cs)}.` : '.';
+        const fromKey = modeNameFor(cs.pcs, K.tonic.pc);
+        if (fromKey && !['jónico', 'eólico'].includes(fromKey)) t += ` (Vista desde ${P(K.name)}, son las notas de la escala ${fromKey} de ${P(K.name)}.)`;
+        why.appendChild(el('p', 'desc', t));
+        why.appendChild(el('p', 'desc small muted', `La regla: cuando un acorde trae una nota de afuera, la escala "se acomoda" a ese acorde cambiando solo esa nota. Así seguís sonando dentro del tema sin chocar con lo que toca la banda.`));
+    }
+    const ex = explain(a, K); if (ex) why.appendChild(el('p', 'desc', 'Qué función cumple: ' + ex));
+    why.appendChild(el('p', 'desc', pentLine(S.sel)));
+    box.appendChild(why);
+    const lg = el('div', 'legend');
+    [[COL.tonic, 'fundamental'], [COL.tone, 'notas del acorde'], [COL.chg, 'nota que cambia'], [COL.sc, 'resto de la escala']].forEach(([c, t]) => { const s = el('span'); const i = el('i'); i.style.background = c; s.append(i, document.createTextNode(t)); lg.appendChild(s); });
+    box.appendChild(lg);
+}
+
+// ---------- Progresión ----------
+const EXAMPLES = ['Am F C G', 'C A7 Dm G7', 'Am Dm E7 Am', 'G F C G', 'Dm7 G7 Cmaj7', 'C F Fm C'];
+function analyze(keepKey) {
+    const { chords, bad } = parseProgression(S.prog);
+    if (!chords.length) { PR = { chords: [], bad }; return; }
+    const keys = detectKeys(chords);
+    let K = keys[0].K;
+    if (keepKey && S.key) { const [n, m] = S.key.split('|'); K = makeKey(n, m); } else S.key = '';
+    PR = { chords, bad, keys, K, r: analyzeProgression(chords, K) };
+    if (S.sel >= chords.length) S.sel = -1;
+}
+function renderProg() {
+    $('progIn').value = S.prog;
+    const ex = $('examples'); if (!ex.childElementCount) EXAMPLES.forEach(t => { const c = el('button', 'chip', PC(t.split(' ').join(' '))); c.type = 'button'; c.style.minHeight = '32px'; c.onclick = () => { S.prog = t; S.sel = -1; analyze(false); update(); }; ex.appendChild(c); });
+    const bad = $('progBad');
+    if (PR && PR.bad && PR.bad.length) { bad.textContent = 'No reconocí: ' + PR.bad.join(', ') + ' (usá cifrado americano: C, Am, G7, F#m7b5…)'; bad.classList.remove('hidden'); } else bad.classList.add('hidden');
+    const kr = $('keyRow'), pc = $('progChords'); pc.innerHTML = '';
+    if (!PR || !PR.chords.length) { kr.classList.add('hidden'); return; }
+    kr.classList.remove('hidden');
+    const ks = $('keySel'); ks.innerHTML = '';
+    const cur = PR.K.name + '|' + PR.K.mode, seen = new Set();
+    const og1 = document.createElement('optgroup'); og1.label = 'Sugeridas';
+    PR.keys.slice(0, 3).forEach((k, i) => { const v = k.K.name + '|' + k.K.mode; seen.add(v); const o = new Option(keyLabel(k.K) + (i === 0 ? ' (la más probable)' : ''), v); og1.appendChild(o); });
+    ks.appendChild(og1);
+    const og2 = document.createElement('optgroup'); og2.label = 'Otras';
+    [['major', MAJOR_KEYS], ['minor', MINOR_KEYS]].forEach(([m, L]) => L.forEach(n => { const k = makeKey(n, m), v = k.name + '|' + m; if (!seen.has(v)) og2.appendChild(new Option(keyLabel(k), v)); }));
+    ks.appendChild(og2); ks.value = cur;
+    const all = el('button', 'pchord all' + (S.sel < 0 ? ' on' : '')); all.type = 'button'; all.append(el('b', '', 'Todos'), el('span', '', 'en común'));
+    all.onclick = () => { S.sel = -1; update(); }; pc.appendChild(all);
+    PR.r.per.forEach((x, i) => {
+        const c = el('button', 'pchord' + (S.sel === i ? ' on' : '') + (x.cs.changed.length ? ' out' : '')); c.type = 'button';
+        c.append(el('b', '', PC(x.sym)), el('span', '', x.a.roman || '?'));
+        c.setAttribute('aria-label', `${PC(x.sym)}, ${x.a.roman || ''}`);
+        c.onclick = () => { S.sel = i; update(); playSeq([{ at: 0, midis: chordVoicing(x.sym), dur: 1.4 }]); };
+        pc.appendChild(c);
+    });
+}
+$('progGo').onclick = () => { S.prog = $('progIn').value.slice(0, 200); S.sel = -1; analyze(false); update(); };
+$('progIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('progGo').click(); } });
+$('keySel').onchange = () => { S.key = $('keySel').value; analyze(true); update(); };
+
+// ---------- Escuchar ----------
+// Escala una sola vez, de la tónica hacia arriba: tantas notas como tiene la escala (7, 5, 6…), sin repetir la octava
+function scaleRun(rootName, semisList) {
+    const rootPc = pcOf(rootName);
+    const base = S.instr === 'piano' ? 48 + rootPc : GUITAR[5] + mod(rootPc - GUITAR[5]);
+    return semisList.slice().sort((a, b) => a - b).map(s => base + s);
+}
+// Si hay posición o zona elegida en la guitarra, la misma escala pero con las notas de esa zona
+function focusRun(pcs, rootPc) {
+    const F = focus(); if (S.instr !== 'guitar' || !F) return null;
+    const set = new Set();
+    for (let s = 5; s >= 0; s--) for (let f = 0; f <= NF; f++) if (F.has(s, f) && pcs.has((GUITAR[s] + f) % 12)) set.add(GUITAR[s] + f);
+    // desde cada tónica de la zona, buscamos la escala completa hacia arriba (sin saltear ninguna nota)
+    const semis = [...pcs].map(pc => mod(pc - rootPc)).sort((a, b) => a - b);
+    for (const r of [...set].filter(m => m % 12 === rootPc).sort((a, b) => a - b)) {
+        const run = semis.map(x => r + x);
+        if (run.every(m => set.has(m))) { run.top = set.has(r + 12); return run; }
+    }
+    return null;
+}
+// Ida y vuelta: sube hasta la octava (si está en la zona elegida) y baja hasta la tónica
+function upDown(run) { const top = run.top === false ? [] : [run[0] + 12], up = run.concat(top); return up.concat(up.slice(0, -1).reverse()); }
+// Notas del acorde (fundamental, 3ª, 5ª, 7ª…) en el mismo registro que la escala
+function chordRun(sym) {
+    const p = parseChord(sym), v = chordMidis(sym); if (!p || !v) return [];
+    const semis = [...new Set(v.chord.map(x => mod(x - v.chord[0])))].sort((a, b) => a - b);
+    return focusRun(new Set(semis.map(x => (p.pc + x) % 12)), p.pc) || scaleRun(p.root, semis);
+}
+// Lo que suena con cada acorde según "Cómo escuchar": solo el acorde, el acorde + su arpegio, o el acorde + su escala
+function chordEvents(i, at0, onStart) {
+    const x = PR.r.per[i], cs = x.cs, evts = [{ at: at0, midis: chordVoicing(x.sym), dur: 1.2, onStart }];
+    if (S.listen === 'chords') return { evts, len: 1.5 };
+    const run = S.listen === 'arp' ? chordRun(x.sym) : (focusRun(cs.pcs, cs.rootPc) || scaleRun(cs.root, cs.names.map(n => mod(pcOf(n) - cs.rootPc))));
+    const seq = upDown(run), step = S.listen === 'arp' ? 0.24 : 0.22;
+    seq.forEach((m, k) => evts.push({ at: at0 + 1.25 + k * step, midis: [m], dur: k === seq.length - 1 ? 1.0 : 0.6 }));
+    return { evts, len: 1.25 + seq.length * step + 0.45 };
+}
+$('playBtn').onclick = () => {
+    if (playing) return stopAudio();
+    const step = 0.3;
+    if (S.tab === 'scale') {
+        const ns = scaleNotes(S.tonic, curScale());
+        const seq = upDown(focusRun(new Set(ns.map(n => n.pc)), ns[0].pc, ns.length) || scaleRun(S.tonic, ns.map(n => n.semis)));
+        return playSeq(seq.map((m, i) => ({ at: i * step, midis: [m], dur: i === seq.length - 1 ? 1.2 : 0.9 })));
+    }
+    if (!PR || !PR.chords.length) return;
+    const chips = document.querySelectorAll('.pchord:not(.all)');
+    const mark = i => () => { chips.forEach(c => c.classList.remove('on')); if (chips[i]) chips[i].classList.add('on'); };
+    const idx = S.sel < 0 ? PR.r.per.map((_, i) => i) : [S.sel];
+    let at = 0, all = [];
+    idx.forEach(i => { const r = chordEvents(i, at, S.sel < 0 ? mark(i) : null); all = all.concat(r.evts); at += r.len; });
+    playSeq(all);
+};
+$('listenSel').value = S.listen;
+$('listenSel').onchange = () => { S.listen = $('listenSel').value; save(); if (playing) stopAudio(); };
+
+// ---------- Afinación ----------
+function renderTuning() {
+    const sel = $('tuning');
+    if (!sel.options.length) TUNINGS.forEach(t => sel.appendChild(new Option(t.m ? `${t.name} (${tuningNotes(t.m).map(P).join(' ')})` : 'Personalizada…', t.id)));
+    sel.value = TUN.id; $('customBox').classList.toggle('hidden', TUN.id !== 'custom');
+    if (TUN.id === 'custom' && document.activeElement !== $('customIn')) $('customIn').value = tuningNotes(TUN.m).join(' ');
+    const sh = tuningShift(TUN.m);
+    $('tuningNote').textContent = sh === 0 ? '' : sh !== null
+        ? `Todas las cuerdas ${sh < 0 ? 'bajan' : 'suben'} ${Math.abs(sh) === 1 ? 'medio tono' : Math.abs(sh) === 2 ? 'un tono' : Math.abs(sh) + ' semitonos'}: las notas cambian de lugar en el mástil, las formas son las mismas.`
+        : `${tuningLabel(TUN)}: las notas y las posiciones se calculan para estas cuerdas.`;
+}
+function applyTuning(t) { TUN = t; saveTuning(t); applyGuitar(); stopAudio(); pluckCache.clear(); S.pos = -1; update(); }
+$('tuning').onchange = () => {
+    const id = $('tuning').value, p = TUNINGS.find(t => t.id === id);
+    if (p.m) applyTuning({ id, m: p.m.slice() }); else { $('customBox').classList.remove('hidden'); $('customIn').focus(); }
+};
+$('customGo').onclick = () => {
+    const m = parseTuningText($('customIn').value);
+    if (!m) { $('tuningNote').textContent = 'Escribí 6 notas, de la 6ª a la 1ª cuerda (por ejemplo: D A D G B E).'; return; }
+    applyTuning({ id: 'custom', m });
+};
+$('customIn').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('customGo').click(); } });
+
+// ---------- Controles ----------
+function fillSelects() {
+    const t = $('tonic'); TONICS.forEach(n => t.appendChild(new Option(`${P(n)} (${solfa(n)})`, n)));
+    const s = $('scale'); let og = null, g = '';
+    SCALES.forEach(x => { if (x.g !== g) { g = x.g; og = document.createElement('optgroup'); og.label = g; s.appendChild(og); } og.appendChild(new Option(x.name, x.id)); });
+}
+function segSet(id, val) { $(id).querySelectorAll('button').forEach(b => { const on = b.dataset.v === val; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); }
+function segBind(id, key) { $(id).querySelectorAll('button').forEach(b => b.onclick = () => { if (S[key] === b.dataset.v) return; S[key] = b.dataset.v; stopAudio(); update(key === 'instr' || key === 'tab'); }); }
+segBind('instr', 'instr'); segBind('tab', 'tab'); segBind('view', 'view');
+$('sys').querySelectorAll('button').forEach(b => b.onclick = () => { if (S.sys === b.dataset.v) return; S.sys = b.dataset.v; S.pos = -1; update(); });
+$('chordOnly').onchange = () => { S.chordOnly = $('chordOnly').checked; update(); };
+$('tonic').onchange = () => { S.tonic = $('tonic').value; update(true); };
+$('scale').onchange = () => { S.scale = $('scale').value; S.pos = -1; S.painted = []; update(); };
+
+function update(scroll) {
+    segSet('instr', S.instr); segSet('tab', S.tab); segSet('view', S.view);
+    $('tonic').value = S.tonic; $('scale').value = S.scale;
+    segSet('sys', caged() || (S.sys === 'caged' && uniform()) ? 'caged' : 'nps');
+    $('sys').querySelector('[data-v=caged]').disabled = !uniform();
+    $('tuningBox').classList.toggle('hidden', S.instr !== 'guitar');
+    renderTuning(); $('npsBtn').textContent = scaleNotes(S.tonic, curScale()).length >= 7 ? '3 notas por cuerda' : '5 cajas';
+    $('sysBox').classList.toggle('hidden', S.instr !== 'guitar');
+    $('chordOnlyRow').classList.toggle('hidden', !(caged() && S.instr === 'guitar')); $('chordOnly').checked = S.chordOnly;
+    $('scalePane').classList.toggle('hidden', S.tab !== 'scale');
+    $('progPane').classList.toggle('hidden', S.tab !== 'prog');
+    $('listenSel').classList.toggle('hidden', S.tab !== 'prog');
+    $('boardCard').classList.toggle('hidden', S.instr !== 'guitar');
+    $('pianoCard').classList.toggle('hidden', S.instr !== 'piano');
+    if (S.tab === 'prog') renderProg();
+    if (S.instr === 'guitar') { renderZones(); drawBoard(); if (scroll) scrollToFocus(true); } else drawPiano();
+    const box = $('infoCard'); box.innerHTML = '';
+    if (S.tab === 'scale') renderScaleInfo(box); else renderProgInfo(box);
+    box.classList.toggle('hidden', LV.all === 'plain');   // en los ejercicios de buscar notas, no mostramos la respuesta
+    save();
+}
+
+// ---------- Ventanas y tutorial ----------
+function modal(build) { closeModal(); const bg = el('div', 'modal-bg'); bg.id = 'mbg'; bg.onclick = e => { if (e.target === bg) closeModal(); }; const m = el('div', 'modal'); m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); build(m); bg.appendChild(m); $('modalRoot').appendChild(bg); }
+function closeModal() { $('modalRoot').innerHTML = ''; }
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+const TUT = [
+    { icon: '🎸', title: 'Escalas en el mástil', body: ['Elegí la tónica y la escala. En el diapasón (del traste 0 al 15) aparecen todas sus notas; la tónica, en amarillo.', 'Con "Grados / Notas" elegís si ver el número de cada nota en la escala (1, ♭3, 5…) o su nombre. Tocá cualquier nota para escucharla.', 'Si no tocás en afinación estándar (Drop D, medio tono abajo, abiertas…), elegí la tuya: el mástil se recalcula.'] },
+    { icon: '📍', title: 'CAGED y posiciones', body: ['La escala ocupa todo el mástil. Con CAGED la dividís en las 5 formas del acorde de tónica (C, A, G, E, D): la forma del acorde aparece con un aro alrededor y la escala queda alrededor.', 'También podés usar el sistema de 3 notas por cuerda (o las 5 cajas en las pentatónicas). Elegí una forma y el mástil te lleva a esa zona.'] },
+    { icon: '🎨', title: 'Pintá los intervalos', body: ['Abajo están las notas con su grado. Tocá un grado (por ejemplo ♭3 y ♭7) para pintarlo de color en el mástil y ver dónde está en cada posición.', 'La fórmula de tonos y semitonos te muestra cómo se arma la escala.'] },
+    { icon: '🎹', title: 'También en piano', body: ['Con 🎹 Piano ves la misma escala en un teclado de dos octavas, con el nombre de cada tecla. Ideal para entender la teoría aunque no seas pianista.'] },
+    { icon: '🔗', title: '¿Qué toco sobre mis acordes?', body: ['En "Progresión" escribí los acordes de un tema (ej.: Am Dm E7 Am). Te digo la tonalidad, qué notas sirven sobre todos los acordes y qué escala usar en cada uno.', 'Si un acorde trae una nota de afuera, te muestro cuál cambia y te explico por qué.'] }
+];
+let tut = 0;
+function showTut() {
+    const st = TUT[tut], last = tut === TUT.length - 1;
+    modal(m => {
+        const top = el('div'); top.style.cssText = 'display:flex;justify-content:space-between;align-items:center;';
+        const dots = el('div', 'dots'); TUT.forEach((_, i) => dots.appendChild(el('span', i === tut ? 'on' : '')));
+        const skip = el('button', 'btn ghost small', 'Saltear'); skip.type = 'button'; skip.onclick = () => { lsSet('diap_tut', '1'); closeModal(); };
+        top.append(dots, skip); m.appendChild(top);
+        m.append(el('div', 'tut-icon', st.icon), el('h3', '', st.title)); st.body.forEach(t => m.appendChild(el('p', '', t)));
+        const nav = el('div'); nav.style.cssText = 'display:flex;gap:8px;margin-top:14px;';
+        if (tut > 0) { const b = el('button', 'btn', '←'); b.type = 'button'; b.onclick = () => { tut--; showTut(); }; nav.appendChild(b); }
+        const n = el('button', 'btn primary', last ? 'Empezar' : 'Siguiente →'); n.type = 'button'; n.style.flex = '1';
+        n.onclick = () => { if (last) { lsSet('diap_tut', '1'); closeModal(); } else { tut++; showTut(); } };
+        nav.appendChild(n); m.appendChild(nav);
+    });
+}
+$('helpBtn').onclick = () => { tut = 0; showTut(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopAudio(); });
+
+// ---------- Arranque ----------
+if (window.furlyTheme) { furlyTheme.mount($('headActions'), $('helpBtn')); document.addEventListener('themechange', () => { BC = furlyTheme.get() === 'light' ? BC_LIGHT : BC_DARK; update(); }); }
+fillSelects();
+analyze(true);
+update();
+requestAnimationFrame(() => scrollToFocus(false));
+window.addEventListener('resize', () => scrollToFocus(false));
+if (!lsGet('diap_tut')) { tut = 0; showTut(); }
+// ---------- LECCIONES DEL DIAPASÓN (mueven el mástil, suenan y te piden tocar notas) ----------
+const goScale = (tonic, scale, o) => { o = o || {}; LV.all = o.all || null; S.instr = 'guitar'; S.tab = 'scale'; S.tonic = tonic; S.scale = scale; if (o.view) S.view = o.view; if (o.sys) S.sys = o.sys; S.pos = o.pos == null ? -1 : o.pos; S.painted = []; stopAudio(); update(true); };
+const playScaleNow = () => { const ns = scaleNotes(S.tonic, curScale()), seq = upDown(focusRun(new Set(ns.map(n => n.pc)), ns[0].pc) || scaleRun(S.tonic, ns.map(n => n.semis))); playSeq(seq.map((m, i) => ({ at: i * 0.3, midis: [m], dur: i === seq.length - 1 ? 1.2 : 0.9 }))); return seq.length * 0.3 + 1; };
+const nameEs = pc => solfa(T_NAMES[pc]);
+const Bd = t => ({ b: t });
+const pcSet = (tonic, scale) => new Set(scaleNotes(tonic, scaleById(scale)).map(n => n.pc));
+// Ejercicio: tocar todas las notas de un conjunto (con aviso si tocás una que no va)
+function collectTask(text, want, label, extra) {
+    return Object.assign({ text, init: () => ({ got: new Set() }), check: (c, ev) => {
+        if (ev.type !== 'note') return null;
+        if (!want.has(ev.pc)) return { msg: `${nameEs(ev.pc)} no está en ${label}.`, bad: true };
+        c.got.add(ev.pc); return c.got.size >= want.size ? { done: true } : { msg: `Vas ${c.got.size} de ${want.size}: ${[...c.got].map(nameEs).join(', ')}.` };
+    } }, extra || {});
+}
+const DIAP_LESSONS = [
+    { id: 'mastil', icon: '🎸', title: 'Cómo se ordenan las notas', desc: 'Trastes, semitonos y por qué entre Mi-Fa y Si-Do no hay nada.',
+      steps: () => [
+        { t: 'Cada traste, medio tono', do: () => goScale('C', 'ionian', { all: 'plain', view: 'name' }), p: [
+            ['Ahora el mástil muestra ', Bd('todas las notas'), '. La cuerda de abajo es la 6ª (la más grave) y la de arriba la 1ª.'],
+            ['Cada traste sube ', Bd('medio tono (un semitono)'), '. Las notas naturales son Do, Re, Mi, Fa, Sol, La, Si, y entre casi todas hay una nota intermedia (el sostenido ♯ o bemol ♭): Do – Do♯ – Re – Re♯ – Mi…'],
+            ['Excepción importante: entre ', Bd('Mi y Fa'), ' y entre ', Bd('Si y Do'), ' no hay nada en el medio: están pegadas, a un traste.']],
+          task: { text: 'Tocá un Do en la 5ª cuerda.', hint: 'La 5ª cuerda al aire es La. Contá: La, La♯, Si, Do…', check: (c, ev) => ev.type === 'note' ? (ev.s === 4 && ev.pc === 0 ? { done: true } : { msg: ev.s === 4 ? `Eso es ${nameEs(ev.pc)}.` : 'Esa no es la 5ª cuerda (es la segunda de abajo para arriba).', bad: true }) : null, success: '¡Traste 3 de la 5ª cuerda: Do!' } },
+        { t: 'Probá', quiz: { q: '¿Entre qué notas naturales NO hay una nota intermedia?', right: 'Mi-Fa y Si-Do', opts: ['Mi-Fa y Si-Do', 'Do-Re y Fa-Sol', 'La-Si y Re-Mi', 'Sol-La y Do-Re'], why: 'Mi-Fa y Si-Do están a medio tono. Todas las demás naturales están a un tono, con un ♯/♭ en el medio.' } }
+      ] },
+    { id: 'octavas', icon: '🔁', title: 'Octavas: la misma nota en todo el mástil', desc: 'Encontrar cualquier nota en segundos con dos dibujos.',
+      steps: () => [
+        { t: 'El dibujo de la octava', do: () => goScale('A', 'ionian', { all: 'plain', view: 'name' }), p: [
+            ['La misma nota se repite 12 trastes más arriba (una ', Bd('octava'), '). Pero también hay atajos:'],
+            { ul: [[Bd('Dos cuerdas más arriba y dos trastes adelante'), ': de la 6ª a la 4ª, o de la 5ª a la 3ª.'], [Bd('Si cruzás la 2ª cuerda'), ' (de la 4ª a la 2ª, o de la 3ª a la 1ª), son tres trastes adelante, porque la 2ª está afinada distinto.']] },
+            ['Con esto, si sabés una nota en la 6ª o 5ª cuerda, la encontrás en todo el mástil.']],
+          task: { text: 'Tocá tres La distintos (en tres alturas diferentes).', init: () => ({ got: new Set() }), check: (c, ev) => { if (ev.type !== 'note') return null; if (ev.pc !== 9) return { msg: `Eso es ${nameEs(ev.pc)}.`, bad: true }; c.got.add(ev.midi); return c.got.size >= 3 ? { done: true } : { msg: `Vas ${c.got.size} de 3 alturas distintas.` }; }, success: '¡Tres octavas de La!' } },
+        { t: 'Probá', quiz: { q: 'Si tenés un Sol en la 6ª cuerda (traste 3), ¿dónde está la octava en la 4ª cuerda?', right: 'Traste 5', opts: ['Traste 5', 'Traste 3', 'Traste 6', 'Traste 7'], why: 'Dos cuerdas más arriba y dos trastes adelante: 3 + 2 = 5.' } }
+      ] },
+    { id: 'mayor', icon: '🎼', title: 'La escala mayor', desc: 'La fórmula que arma todas las escalas: tono, tono, semitono…',
+      steps: () => [
+        { t: 'La fórmula', do: () => goScale('C', 'ionian', { view: 'deg' }), p: [
+            ['La escala mayor siempre tiene la misma forma de distancias: ', Bd('T – T – S – T – T – T – S'), ' (tono = 2 trastes, semitono = 1).'],
+            ['Empezando en Do sale Do Re Mi Fa Sol La Si: justo las notas naturales. Empezando en otra nota, para respetar la fórmula aparecen ♯ o ♭.'],
+            ['En el mástil ves los ', Bd('grados'), ': 1 es la tónica (amarillo), y 2, 3, 4, 5, 6, 7 las demás.']],
+          ex: [{ label: 'Do mayor, sube y baja', play: playScaleNow }] },
+        { t: 'Encontrá Sol mayor', do: () => goScale('G', 'ionian', { all: 'plain', view: 'name' }), p: [['Todas las notas están en gris. Aplicá la fórmula desde Sol: Sol, La, Si, Do, Re, Mi… ¿y la 7ª?']],
+          task: collectTask('Tocá las 7 notas de Sol mayor (en cualquier lugar del mástil).', pcSet('G', 'ionian'), 'Sol mayor', { success: '¡Las 7! Sol La Si Do Re Mi Fa♯: el Fa♯ aparece para respetar la fórmula.' }) },
+        { t: 'Probá', quiz: { q: '¿Cuál es la fórmula de la escala mayor?', right: 'T T S T T T S', opts: ['T T S T T T S', 'T S T T S T T', 'T T T S T T S', 'S T T T S T T'], why: 'Es la de Do mayor (Do Re Mi Fa Sol La Si). T S T T S T T es la menor natural.' } }
+      ] },
+    { id: 'penta', icon: '🎸', title: 'Pentatónica menor: la caja 1', desc: 'La escala más usada para improvisar en rock y blues.',
+      steps: () => [
+        { t: 'Cinco notas que nunca chocan', do: () => goScale('A', 'pentmin', { view: 'deg', sys: 'nps', pos: 0 }), p: [
+            ['La pentatónica menor tiene 5 notas: ', Bd('1, ♭3, 4, 5, ♭7'), '. En La: La, Do, Re, Mi, Sol.'],
+            ['No tiene semitonos entre sus notas, por eso suena bien casi sobre cualquier cosa del tono. La ', Bd('caja 1'), ' (en La, desde el traste 5) es la primera que aprende todo guitarrista: dos notas por cuerda.']],
+          ex: [{ label: 'La pentatónica menor, caja 1', play: playScaleNow }] },
+        { t: 'Tocá la caja', p: [['Tocá las notas de la caja marcada en el mástil.']],
+          task: Object.assign(collectTask('Tocá las 5 notas distintas de la caja 1 (trastes 5 a 8).', pcSet('A', 'pentmin'), 'La pentatónica menor'), { init: () => ({ got: new Set() }), check: (c, ev) => { if (ev.type !== 'note') return null; if (ev.f < 4 || ev.f > 9) return { msg: 'Esa nota está fuera de la caja 1 (trastes 5 a 8).', bad: true }; if (!pcSet('A', 'pentmin').has(ev.pc)) return { msg: `${nameEs(ev.pc)} no está en la escala.`, bad: true }; c.got.add(ev.pc); return c.got.size >= 5 ? { done: true } : { msg: `Vas ${c.got.size} de 5.` }; }, success: '¡Caja 1 completa!' }) },
+        { t: 'Probá', quiz: { q: '¿Qué notas tiene la pentatónica menor de La?', right: 'La Do Re Mi Sol', opts: ['La Do Re Mi Sol', 'La Si Do Re Mi', 'La Do Mi Sol Si', 'La Re Mi Fa Sol'], why: '1, ♭3, 4, 5, ♭7 desde La.' } }
+      ] },
+    { id: 'relativas', icon: '🔀', title: 'Pentatónica mayor y menor: las mismas notas', desc: 'Un dibujo, dos sonidos: el truco de la relativa.',
+      steps: () => [
+        { t: 'Mismas notas, otro centro', do: () => goScale('C', 'pentmaj', { view: 'name' }), p: [
+            ['La pentatónica mayor de Do (Do Re Mi Sol La) tiene ', Bd('las mismas notas'), ' que la pentatónica menor de La (La Do Re Mi Sol). Cambia cuál se siente como "casa".'],
+            ['Regla rápida: la relativa menor está ', Bd('3 trastes más abajo'), ' (Do → La). Así, el mismo dibujo sirve para los dos sonidos.']],
+          ex: [{ label: 'Do pentatónica mayor', play: playScaleNow }, { label: 'La pentatónica menor (mismas notas)', play: () => { goScale('A', 'pentmin', { view: 'name' }); return playScaleNow(); } }] },
+        { t: 'Probá', quiz: { q: '¿Qué pentatónica menor tiene las mismas notas que Sol pentatónica mayor?', right: 'Mi menor', opts: ['Mi menor', 'Re menor', 'La menor', 'Si menor'], why: '3 semitonos abajo de Sol está Mi.' } }
+      ] },
+    { id: 'blues', icon: '🎷', title: 'La blue note', desc: 'Una nota "fuera" que le da todo el sabor al blues.',
+      steps: () => [
+        { t: 'La escala de blues', do: () => goScale('A', 'blues', { view: 'deg' }), p: [
+            ['Es la pentatónica menor más una nota: la ', Bd('♭5 (blue note)'), '. En La es Mi♭, justo entre Re y Mi.'],
+            ['Casi nunca se queda quieta: se usa de paso, deslizando o con bending entre la 4 y la 5.']],
+          ex: [{ label: 'Escala de blues en La', play: playScaleNow }] },
+        { t: 'Encontrala', task: { text: 'Tocá la blue note (Mi♭) en cualquier lugar.', check: (c, ev) => ev.type === 'note' ? (ev.pc === 3 ? { done: true } : { msg: `Esa es ${nameEs(ev.pc)}. Buscá la ♭5.`, bad: true }) : null, success: '¡Esa es la blue note!' } },
+        { t: 'Probá', quiz: { q: '¿Qué grado es la blue note?', right: '♭5', opts: ['♭5', '♭3', '♭7', '♯4 mayor'], why: 'Es la 5ª disminuida (♭5), entre la 4 y la 5.' } }
+      ] },
+    { id: 'caged', icon: '🧩', title: 'CAGED: cinco formas que cubren el mástil', desc: 'Conectar la escala con los acordes que ya sabés.',
+      steps: () => {
+          const shapes = () => { goScale('C', 'ionian', { sys: 'caged', view: 'deg' }); return curPositions(); };
+          return [
+            { t: 'Cinco acordes abiertos, corridos', do: () => goScale('C', 'ionian', { sys: 'caged', view: 'deg', pos: 0 }), p: [
+                ['CAGED son las formas de los acordes abiertos ', Bd('Do, La, Sol, Mi y Re'), '. Cualquier acorde mayor se puede tocar con cualquiera de esas formas, corrida por el mástil.'],
+                ['Alrededor de cada forma está la escala. Las 5 formas se encadenan en ese orden (C-A-G-E-D) y cubren todo el mástil. Tocá cada una para verla y escucharla:']],
+              ex: [0, 1, 2, 3, 4].map(i => ({ label: `Forma ${['C', 'A', 'G', 'E', 'D'][i]}`, play: () => { const ps = shapes(), j = ps.findIndex(p => p.shape === ['C', 'A', 'G', 'E', 'D'][i]); S.pos = j; update(true); return playScaleNow(); } })) },
+            { t: 'Probá', quiz: { q: '¿En qué orden se encadenan las formas subiendo por el mástil?', right: 'C-A-G-E-D', opts: ['C-A-G-E-D', 'C-D-E-G-A', 'E-D-C-A-G', 'A-C-D-E-G'], why: 'Por eso se llama CAGED: después de la D vuelve a empezar con la C, una octava más arriba.' } }
+          ];
+      } },
+    { id: 'modos', icon: '🌈', title: 'Los modos', desc: 'Dórico, mixolidio y compañía: la nota que cambia el color.',
+      steps: () => [
+        { t: 'Una nota cambia todo', do: () => goScale('D', 'aeolian', { view: 'deg' }), p: [
+            ['Los modos son escalas con una nota distinta que les da su color. Comparalos con la escala menor o mayor "normal":'],
+            { ul: [[Bd('Dórico: '), 'menor con la 6ª mayor. Funk, rock, música latina.'], [Bd('Mixolidio: '), 'mayor con la 7ª menor. Rock y blues sobre acordes 7.'], [Bd('Frigio: '), 'menor con la 2ª menor. Flamenco.'], [Bd('Lidio: '), 'mayor con la 4ª aumentada. Bandas de sonido.']] }],
+          ex: [{ label: 'Re menor natural', play: () => { goScale('D', 'aeolian', { view: 'deg' }); return playScaleNow(); } }, { label: 'Re dórico (6ª mayor: Si natural)', play: () => { goScale('D', 'dorian', { view: 'deg' }); return playScaleNow(); } }, { label: 'Re mixolidio', play: () => { goScale('D', 'mixolydian', { view: 'deg' }); return playScaleNow(); } }] },
+        { t: 'Probá', quiz: { q: '¿Qué nota distingue al dórico del menor natural?', right: 'La 6ª mayor', opts: ['La 6ª mayor', 'La 7ª mayor', 'La 2ª menor', 'La 4ª aumentada'], why: 'Re dórico tiene Si natural; Re menor natural tiene Si♭.' } }
+      ] },
+    { id: 'progresion', icon: '🔗', title: 'Qué tocar sobre cada acorde', desc: 'Arpegios y escalas que siguen los cambios de una canción.',
+      steps: () => [
+        { t: 'La escala sigue al acorde', do: () => { LV.all = null; S.instr = 'guitar'; S.tab = 'prog'; S.prog = 'Am Dm E7 Am'; S.sel = -1; S.listen = 'arp'; $('listenSel').value = 'arp'; analyze(false); stopAudio(); update(); }, p: [
+            ['En la pestaña ', Bd('Progresión'), ' escribís los acordes del tema y ves qué notas sirven en cada uno.'],
+            ['En La menor con ', Bd('E7'), ', aparece una nota de afuera: ', Bd('Sol♯'), ' (la 3ª de E7). Si sobre ese acorde tocás Sol natural, choca. Es la escala menor armónica.'],
+            ['Escuchá: cada acorde y después su arpegio, subiendo y bajando. Los arpegios son las notas más seguras para improvisar.']],
+          ex: [{ label: 'Am – Dm – E7 – Am con arpegios', play: () => { $('playBtn').click(); return 16; } }] },
+        { t: 'Probá', quiz: { q: 'Sobre E7, en La menor, ¿qué nota cambia respecto de la escala de La menor?', right: 'Sol♯', opts: ['Sol♯', 'Fa♯', 'Do♯', 'Si♭'], why: 'E7 = Mi, Sol♯, Si, Re. El Sol♯ es la sensible de La: por eso se usa la menor armónica.' } }
+      ] }
+];
+// ---- práctica sin fin ----
+function diapPractice() {
+    const t = Math.floor(Math.random() * 4), rnd = n => Math.floor(Math.random() * n);
+    if (t === 0) { const s = rnd(6), pc = rnd(12);
+        return { title: 'Encontrá la nota', do: () => goScale('C', 'ionian', { all: 'plain', view: 'name' }), task: { text: `Encontrá un ${nameEs(pc)} en la ${s + 1}ª cuerda.`, check: (c, ev) => ev.type === 'note' ? (ev.s === s && ev.pc === pc ? { done: true } : { msg: ev.s !== s ? `Esa es la ${ev.s + 1}ª cuerda.` : `Eso es ${nameEs(ev.pc)}.`, bad: true }) : null, success: '¡Bien!', giveUp: `Está en el traste ${mod(pc - GUITAR[s])} (y en el ${mod(pc - GUITAR[s]) + 12}).` } }; }
+    if (t === 1) { const s = rnd(6), f = rnd(13), pc = (GUITAR[s] + f) % 12, right = nameEs(pc), opts = new Set([right]); while (opts.size < 4) opts.add(nameEs(rnd(12)));
+        return { title: '¿Qué nota es?', do: () => goScale('C', 'ionian', { all: 'plain', view: 'name' }), quiz: { q: `¿Qué nota está en la ${s + 1}ª cuerda, traste ${f}?`, right, opts: [...opts], why: `La ${s + 1}ª cuerda al aire es ${nameEs(GUITAR[s] % 12)}; ${f} trastes más arriba, ${right}.` } }; }
+    if (t === 2) { const tonics = ['C', 'G', 'D', 'A', 'E', 'F', 'Bb'], tn = tonics[rnd(tonics.length)], ns = scaleNotes(tn, scaleById('ionian')), d = 1 + rnd(6), right = P(ns[d].name), opts = new Set([right]); while (opts.size < 4) opts.add(P(T_NAMES[rnd(12)]));
+        return { title: 'Grados', do: () => { LV.all = null; update(); }, quiz: { q: `En ${P(tn)} mayor, ¿cuál es el grado ${d + 1}?`, right, opts: [...opts], why: `${P(tn)} mayor: ${ns.map(n => P(n.name)).join(' ')}.` } }; }
+    const pool = [['A', 'pentmin', 'La pentatónica menor'], ['E', 'pentmin', 'Mi pentatónica menor'], ['C', 'ionian', 'Do mayor'], ['G', 'ionian', 'Sol mayor'], ['D', 'dorian', 'Re dórico'], ['A', 'blues', 'La blues']], [tn, sc, lab] = pool[rnd(pool.length)];
+    const ins = scaleNotes(tn, scaleById(sc)).map(n => n.pc), outs = [...Array(12).keys()].filter(x => !ins.includes(x)), right = nameEs(outs[rnd(outs.length)]);
+    const opts = new Set([right]); while (opts.size < 4) opts.add(nameEs(ins[rnd(ins.length)]));
+    return { title: 'Escalas', do: () => { LV.all = null; update(); }, quiz: { q: `¿Qué nota NO está en ${lab}?`, right, opts: [...opts], why: `${lab}: ${scaleNotes(tn, scaleById(sc)).map(n => solfa(n.name)).join(', ')}.` } };
+}
+if (window.FurlyLearn) FurlyLearn.init({ app: 'diap', mount: document.querySelector('.app > .card'), headButton: $('helpBtn'), lessons: DIAP_LESSONS, practice: diapPractice, stop: stopAudio, onExit: () => { LV.all = null; update(); } });
+
+})();
+
+</script>
+</body>
+</html>
